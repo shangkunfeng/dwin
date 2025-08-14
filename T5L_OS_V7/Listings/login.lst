@@ -1,0 +1,751 @@
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE LOGIN
+OBJECT MODULE PLACED IN .\obj\login.obj
+COMPILER INVOKED BY: D:\Local\Keil_v5\C51\BIN\C51.EXE app\login.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51;.\
+                    -app;.\app) DEBUG PRINT(.\Listings\login.lst) TABS(2) OBJECT(.\obj\login.obj)
+
+line level    source
+
+   1          #include "sys.h"
+   2          #include "login.h"
+   3          #include <string.h>
+   4          #include <stdio.h>
+   5          #include <stdlib.h>
+   6          #include <ctype.h>
+   7          #include "uart.h"
+   8          
+   9          xdata PAGE_DATA_t page_dat;
+  10          xdata NOW_USER_t now_dat = { "",""};
+  11          xdata PAGE_DATA_t editor_dat;
+  12          xdata u8 password[12] = {0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff};
+  13          
+  14          xdata u8 user_index = 0;        // 一直指向下一个索引
+  15          xdata u8 page_index[4];         // 翻页操作指针
+  16          
+  17          xdata u8 norflash_cmd[8];
+  18          
+  19          xdata void (*(funcPtr[19]))() = {
+  20            // 编号01界面对应函数
+  21            login,            // 登录界面
+  22            displayMenu,        // 主菜单界面
+  23            loginModePage,          // 登录模式界面
+  24            setPwdShow,         // 设置密码
+  25            releaseUser,        // 释放用户
+  26            backMainPage,       // 返回主菜单
+  27            // 编号08界面对应函数
+  28            addUserPage,        // 添加用户界面
+  29            editorUserPage,       // 编辑用户界面
+  30            deleteUserPage,       // 删除用户界面
+  31            showUserPage,               // 查看用户界面 对应增删改查
+  32            // 编号09界面对应函数
+  33            saveUser,             // 保存新增用户
+  34            // 编号24界面对应函数
+  35            saveEditorUser,       // 保存编辑用户
+  36            // 编号16界面对应函数
+  37            jupmpDele,          // 跳转删除用户界面
+  38            // 编号17界面对应函数
+  39            confirmDele,                // 确认删除用户
+  40            pageJmp, 
+  41            prePage,
+  42            nextPage,   
+  43            returnPage
+  44          }; //函数指针数组
+  45          
+  46          void sys_delay_about_ms(u16 ms)
+  47          {
+  48   1        u16 i,j;
+  49   1        for(i=0;i<ms;i++)
+  50   1            for(j=0;j<3000;j++);    
+  51   1      }
+  52          
+  53          //向T5L内部自带的nor flash写入数据
+  54          //addr:nor flash的地址,必须为偶数,范围为:0x000000-0x027FFE,然后一个地址对应2个字节,�
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 2   
+
+             -��总容量为320KB
+  55          //buff:需要写入的缓冲区,长度至少大于len*2
+  56          //len:写入的字数,必须为偶数,而且写入的最大长度也有限制,这个跟CACHE_ADDR的值有
+             -关系
+  57          void norflash_write(u32 addr,u8* buff,u16 len)
+  58          {
+  59   1        //1.先把buff中的数据写入到DGUSII可用变量区(CACHE_ADDR)缓存一下
+  60   1        Write_Dgusii_Vp(0xD000,buff,len);
+  61   1        
+  62   1        //2.然后再把CACHE_ADDR处的内容写入到nor flash中
+  63   1        norflash_cmd[0] = WRITE_MOD;//写操作
+  64   1        norflash_cmd[1] = (addr>>16)&0xff;//nor flash地址
+  65   1        norflash_cmd[2] = (addr>>8)&0xff;
+  66   1        norflash_cmd[3] = addr&0xff;
+  67   1        norflash_cmd[4] = (0xD000>>8)&0xff;//dgusii数据地址
+  68   1        norflash_cmd[5] = 0xD000&0xff;
+  69   1        norflash_cmd[6] = (len>>8)&0xff;//写入的数据长度
+  70   1        norflash_cmd[7] = len&0xff;
+  71   1        Write_Dgusii_Vp(0x08,norflash_cmd,4);
+  72   1        
+  73   1        //3.等待操作完成
+  74   1        while(1)
+  75   1        {
+  76   2          Read_Dgusii_Vp(0x08,norflash_cmd,2);//只需读取0x0008变量的前2个字,然后判断D7是否为0
+  77   2          if(norflash_cmd[0]==0)
+  78   2            break;
+  79   2          sys_delay_about_ms(1);//这个延时必须加,可以防止莫名其妙的错误
+  80   2        }
+  81   1      }
+  82          
+  83          //向T5L内部自带的nor flash读取数据
+  84          //addr:nor flash的地址,必须为偶数,范围为:0x000000-0x027FFE,然后一个地址对应2个字节,�
+             -��总容量为320KB
+  85          //buff:需要读入的缓冲区,长度至少大于len*2
+  86          //len:读取的字数,必须为偶数,而且写入的最大长度也有限制,这个跟CACHE_ADDR的值有
+             -关系
+  87          void norflash_read(u32 addr,u8* buff,u16 len)
+  88          {
+  89   1        //1.把nor flash中的内容读取到CACHE_ADDR
+  90   1        norflash_cmd[0] = READ_MOD;//读操作
+  91   1        norflash_cmd[1] = (addr>>16)&0xff;//nor flash地址
+  92   1        norflash_cmd[2] = (addr>>8)&0xff;
+  93   1        norflash_cmd[3] = addr&0xff;
+  94   1        norflash_cmd[4] = (0xD000>>8)&0xff;//dgusii数据地址
+  95   1        norflash_cmd[5] = 0xD000&0xff;
+  96   1        norflash_cmd[6] = (len>>8)&0xff;//写入的数据长度
+  97   1        norflash_cmd[7] = len&0xff;
+  98   1        Write_Dgusii_Vp(0x08,norflash_cmd,4);
+  99   1        
+ 100   1        //2.等待操作完成
+ 101   1        while(1)
+ 102   1        {
+ 103   2          Read_Dgusii_Vp(0x08,norflash_cmd,2);//只需读取0x0008变量的前4个字节,然后判断D7是否为0
+ 104   2          if(norflash_cmd[0]==0)
+ 105   2            break;
+ 106   2          sys_delay_about_ms(1);//这个延时必须加,可以防止莫名其妙的错误
+ 107   2        }
+ 108   1        //3.再把CACHE_ADDR处的数据读取到buff中
+ 109   1        Read_Dgusii_Vp(0xD000,buff,len);
+ 110   1      }
+ 111          
+ 112          void writeUserFlash(PAGE_DATA_t dat, u16 index){
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 3   
+
+ 113   1        xdata u16 clearVaule = 0;
+ 114   1        Write_Dgusii_Vp(0xD000, (u8*)&(clearVaule), 2);
+ 115   1        norflash_write(16 * index, (u8*)&dat, 16);
+ 116   1        Write_Dgusii_Vp(0xD000, (u8*)&(clearVaule), 2);
+ 117   1      }
+ 118          
+ 119          void writeIndexFlash(u8 index){
+ 120   1        xdata u16 clearVaule = 0;
+ 121   1        xdata u8 arr[4];
+ 122   1        arr[0] = index;
+ 123   1        arr[1] = 0xff;
+ 124   1        arr[2] = 0xff;
+ 125   1        arr[3] = 0xff;
+ 126   1        norflash_write(464, arr, 2);
+ 127   1        Write_Dgusii_Vp(0xD000, (u8*)&(clearVaule), 2);
+ 128   1      }
+ 129          
+ 130          int findUser(){
+ 131   1        xdata char editorname[12], memname[12];
+ 132   1        xdata char *ptr;
+ 133   1        xdata u16 index;
+ 134   1        xdata int i;
+ 135   1        // 获取索引值
+ 136   1        norflash_read(0, shared_memory.buff, 480);
+ 137   1        index = shared_memory.buff[928] | (shared_memory.buff[929] << 8);
+ 138   1        Read_Dgusii_Vp(0xf0d0, (u8*)&editor_dat, 16);
+ 139   1        memcpy(editorname, editor_dat.name, 12);
+ 140   1        ptr = memchr(editorname, 0xff, 11);
+ 141   1        if(ptr != NULL){
+ 142   2          *ptr = '\0';
+ 143   2        }
+ 144   1        editorname[11] = '\0';
+ 145   1        for(i = 0; i < index; i++){
+ 146   2          memcpy(memname, shared_memory.userArr[i].name, 12);
+ 147   2          ptr = memchr(memname, 0xff, 11);
+ 148   2          if(ptr != NULL){
+ 149   3            *ptr = '\0';
+ 150   3          }
+ 151   2          memname[11] = '\0';
+ 152   2          if(!strcmp(editorname, memname)){
+ 153   3            memset(shared_memory.buff, 0x00, 960);
+ 154   3            Write_Dgusii_Vp(0xff00, (u8*)&i, 2);
+ 155   3            return i;
+ 156   3          }
+ 157   2        }
+ 158   1        memset(shared_memory.buff, 0x00, 960);
+ 159   1        return -1;
+ 160   1      }
+ 161          
+ 162          void addUser(void){
+ 163   1        xdata u8 arr[4];
+ 164   1        xdata u16 index;
+ 165   1        xdata int i;
+ 166   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0C};
+ 167   1        // 获取索引值
+ 168   1        norflash_read(464, arr, 2);
+ 169   1        index = arr[0];
+ 170   1        // 人数达到最大值 添加失败
+ 171   1        // 检查保存的用户是否已经存在 或者人数达到最大值
+ 172   1        i = findUser();
+ 173   1        if(i != -1 || index >= 28){
+ 174   2          Write_Dgusii_Vp(0x84,icl_cmd,2);
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 4   
+
+ 175   2        }
+ 176   1        else{
+ 177   2          writeFlashAdd(0, index * 32, editor_dat);
+ 178   2        }
+ 179   1      }
+ 180          
+ 181          void deleterUser(void){
+ 182   1        xdata int i;
+ 183   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x13};
+ 184   1        // 检查保存的用户是否存在
+ 185   1        i = findUser();
+ 186   1      
+ 187   1        // 不可能返回0
+ 188   1        if(i == -1){
+ 189   2          Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 190   2        }
+ 191   1        else{
+ 192   2          writeFlashDelete(0, i * 32);
+ 193   2        }
+ 194   1      }
+ 195          
+ 196          void editorUser(void){
+ 197   1        xdata int i;
+ 198   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x14};
+ 199   1        // 3.检查保存的用户是否已经存在
+ 200   1        i = findUser();
+ 201   1        if(i == 0 || i == -1){
+ 202   2          if(i == -1)
+ 203   2            icl_cmd[3] = 0x16;
+ 204   2          Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 205   2        }
+ 206   1        else{
+ 207   2          writeFlashEdit(0, i * 32, editor_dat);
+ 208   2        }
+ 209   1      }
+ 210          /**
+ 211           * @brief 编辑用户 确保需要编辑的用户已经存在
+ 212           * TODO: 根据用户姓名判断用户是否存在
+ 213           * 
+ 214           * @param addr 片内norflash首地址
+ 215           * @param len 需要编辑用户的首地址
+ 216           * @param dat 编辑用户参数
+ 217           * @retval None 无返回值  根据操作结果跳转不同界面
+ 218           */
+ 219          void writeFlashEdit(u32 addr,u16 len, PAGE_DATA_t dat){
+ 220   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0B};
+ 221   1        norflash_write(addr + len / 2, (u8*)&dat, 16);
+ 222   1        Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 223   1      }
+ 224          
+ 225          void user_params_load(void){
+ 226   1        readFlash(0, (u8*)&shared_memory, 16);
+ 227   1        // 第一次上电创建超级用户
+ 228   1        if(strcmp(shared_memory.userArr[0].name, "admin")){ // 第一次使用 创建超级用户
+ 229   2          #define SAFE_COPY2(dsc, src, len) \
+ 230   2             do{ \
+ 231   2                 strncpy(dsc, src, len - 1); \
+ 232   2               dsc[len - 1] = '\0'; \
+ 233   2            }while(0) 
+ 234   2          SAFE_COPY2(shared_memory.userArr[0].name, "admin", 12);
+ 235   2          SAFE_COPY2(shared_memory.userArr[0].password, "123456", 12);
+ 236   2          SAFE_COPY2(shared_memory.userArr[0].authority, "1", 8);
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 5   
+
+ 237   2          user_index++;
+ 238   2          writeUserFlash(shared_memory.userArr[0], 0);
+ 239   2          memset(shared_memory.buff, 0x00, 32);
+ 240   2          // 记录索引值
+ 241   2          writeIndexFlash(user_index);
+ 242   2        }
+ 243   1        // 初始化norflash 防止读取脏数据污染界面
+ 244   1        memset(&shared_memory.buff[32], 0xff, 864);
+ 245   1        norflash_write(0x10, &shared_memory.buff[32], 432);
+ 246   1      }
+ 247          void login(void){
+ 248   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x01};
+ 249   1        xdata u16 value = 0x0000;
+ 250   1        
+ 251   1        // 清除标志位 方便下次操作
+ 252   1        Write_Dgusii_Vp(0xf080, (u8*)&value, sizeof(value) / 2);
+ 253   1        // 防止重复操作
+ 254   1        if(!((now_dat.presentUser[0] == ' ') || (now_dat.presentUser[0] == '\0') || (now_dat.presentUser[0] == (c
+             -har)0xff))){
+ 255   2          return;
+ 256   2        }
+ 257   1        Read_Dgusii_Vp(0xf000, (u8*)&page_dat, 16);
+ 258   1        if(password[0] != 0xff){
+ 259   2          memcpy(page_dat.password, password, 12);
+ 260   2        }
+ 261   1        if(((now_dat.presentUser[0] == ' ') || (now_dat.presentUser[0] == '\0') || (now_dat.presentUser[0] == (ch
+             -ar)0xff)) && searchUser(&page_dat)){
+ 262   2          Write_Dgusii_Vp(0xf060, (u8*)&now_dat, 10);
+ 263   2        }
+ 264   1        else{
+ 265   2          icl_cmd[3] = 0x03;
+ 266   2        }
+ 267   1        Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 268   1      }
+ 269          void displayMenu(void){
+ 270   1        xdata u8 icl_cmd[4] = {0x5A, 0x01, 0x00, 0x08};
+ 271   1        xdata u16 value = 0x0000;
+ 272   1        xdata char *ptr = NULL;
+ 273   1        Write_Dgusii_Vp(0xf080, (u8*)&value, sizeof(value) / 2);
+ 274   1        ptr = memchr(now_dat.presentUser, 0xff, 12);
+ 275   1        if(ptr != NULL){
+ 276   2            *ptr = '\0';
+ 277   2        }
+ 278   1        now_dat.presentUser[11] = '\0';
+ 279   1        ptr = memchr(now_dat.presentAuthority, 0xff, 8);
+ 280   1        if(ptr != NULL){
+ 281   2            *ptr = '\0';
+ 282   2        }
+ 283   1        now_dat.presentAuthority[7] = '\0';
+ 284   1        if(strcmp(now_dat.presentUser, "admin") || strcmp(now_dat.presentAuthority, "1")){
+ 285   2          icl_cmd[3] = 0x07;
+ 286   2        }
+ 287   1        Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 288   1      }
+ 289          /**
+ 290           * @brief 登录模式
+ 291           * TODO :设置登录模式界面 没有登录无法跳转 登录者非超级用户无法跳转
+ 292           * @param None
+ 293           * @return None
+ 294           * 
+ 295           */
+ 296          void loginModePage(void){
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 6   
+
+ 297   1        xdata u8 icl_cmd[] = {0x5A,0x01,0x00,0x19};
+ 298   1        xdata u16 value = 0x0000;
+ 299   1        Write_Dgusii_Vp(0xf080, (u8*)&value, 2);
+ 300   1        if(strcmp(now_dat.presentUser, "admin") || strcmp(now_dat.presentAuthority, "1")){
+ 301   2          icl_cmd[3] = 0x07;
+ 302   2        }
+ 303   1        Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 304   1      }
+ 305          /**
+ 306           * @brief 设置密码显示模式
+ 307           * TODO: 先获取密码 再设置密码显示格式
+ 308           * @param None
+ 309           * @return None
+ 310           * 
+ 311           */
+ 312          void setPwdShow(void){
+ 313   1        xdata u16 mode;
+ 314   1        xdata u8 maskCode[9] = {0x2A,0x2A,0x2A,0x2A,0x2A,0x2A,0x2A,0x2A,0x2A};
+ 315   1        xdata char *ptr = NULL;
+ 316   1        xdata u16 value = 0x0000;
+ 317   1        Write_Dgusii_Vp(0xF080, (u8*)&value, 2);
+ 318   1        Read_Dgusii_Vp(0xF00C, (u8*)now_dat.presentAuthority, 2);
+ 319   1        // 确保只读一次原始密码
+ 320   1        if(password[0] == 0xff){
+ 321   2          Read_Dgusii_Vp(0xF006, password, 6);
+ 322   2          ptr = memchr(password, 0xff, 12);
+ 323   2          if(ptr != NULL){
+ 324   3              *ptr = '\0';
+ 325   3          }
+ 326   2          password[11] = '\0';
+ 327   2        }
+ 328   1        Read_Dgusii_Vp(0xF220, (u8*)&mode, 2);
+ 329   1        if(!mode){
+ 330   2          Write_Dgusii_Vp(0xF006, password, 6);
+ 331   2          password[0] = 0xff;
+ 332   2        }
+ 333   1        else{
+ 334   2          Write_Dgusii_Vp(0xF005, maskCode, 8);
+ 335   2          Write_Dgusii_Vp(0xF00C, (u8*)now_dat.presentAuthority, 2);
+ 336   2        }
+ 337   1      }
+ 338          
+ 339          /**
+ 340           * @brief 清除用户信息
+ 341           * ! 注意：此函数会清除当前登录用户的信息，请谨慎使用
+ 342           * TODO :确保登出此函数执行一次 
+ 343           */
+ 344          void releaseUser(void){
+ 345   1        xdata u8 arr[] = {
+ 346   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 347   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 348   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 349   1          0xff, 0xff
+ 350   1        };
+ 351   1        xdata u16 value = 0x0000;
+ 352   1        Write_Dgusii_Vp(0xf080, (u8*)&value, 2);
+ 353   1        // 清除原来的登录内存信息
+ 354   1        memset(&now_dat, 0xff, 20);
+ 355   1        memset(&page_dat, 0xff, 32);
+ 356   1        memset(&editor_dat, 0xff, 32);
+ 357   1        memset(shared_memory.buff, 0x00, 1024);
+ 358   1        // 清除界面信息
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 7   
+
+ 359   1        Write_Dgusii_Vp(0xf000, arr, 16); // 清除登录用户信息
+ 360   1        Write_Dgusii_Vp(0xf060, arr, 10); // 清除现存的登录信息
+ 361   1      }
+ 362          
+ 363          void pageJmp(void){
+ 364   1        xdata u16 value = 0x0000;
+ 365   1        Write_Dgusii_Vp(0xf080, (u8*)&value, sizeof(value) / 2);
+ 366   1        pageJump();
+ 367   1      }
+ 368          void addUserPage(void){
+ 369   1        xdata u16 temp = 0x0000;
+ 370   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x09};
+ 371   1        xdata u8 index[4];
+ 372   1        xdata u8 buff[32] = {
+ 373   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 374   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 375   1          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 376   1          0xff, 0xff};
+ 377   1        norflash_read(464, index, 2);
+ 378   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 379   1        Write_Dgusii_Vp(0xf0d0, buff, 16);
+ 380   1        if(index[0] >= 28){
+ 381   2          icl_cmd[3] = 0x0C;
+ 382   2        }
+ 383   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 384   1      }
+ 385          void  editorUserPage(void){
+ 386   1        xdata u16 temp = 0x0000;
+ 387   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x18};
+ 388   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 389   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 390   1      }
+ 391          void deleteUserPage(void){
+ 392   1        xdata u16 temp = 0x0000;
+ 393   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x10};
+ 394   1          Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 395   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 396   1      }
+ 397          void showUserPage(void){
+ 398   1        xdata u16 temp = 0x0000;
+ 399   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x0A};
+ 400   1          Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 401   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 402   1        pageShow(1);
+ 403   1      }
+ 404          /**
+ 405           * @brief 保存增加用户
+ 406           * @params None
+ 407           * @retval None
+ 408           * 
+ 409           */
+ 410          void saveUser(void){
+ 411   1        xdata u16 temp = 0x0000;
+ 412   1        // 检查是否有漏填项
+ 413   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 414   1        if(checkItem()){
+ 415   2            addUser();
+ 416   2        }
+ 417   1      }
+ 418          void saveEditorUser(void){
+ 419   1        xdata u16 temp = 0x0000;
+ 420   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 8   
+
+ 421   1        // 检查是否有漏填项
+ 422   1        if(checkItem()){
+ 423   2            editorUser();
+ 424   2        }
+ 425   1      }
+ 426          void returnPage(void){
+ 427   1        xdata u16 temp = 0x0000;
+ 428   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x0c};
+ 429   1          Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 430   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 431   1      }
+ 432          void jupmpDele(void){
+ 433   1        xdata u16 temp = 0x0000;
+ 434   1        xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x11};
+ 435   1        xdata u8 arr[12];
+ 436   1        xdata u8 *ptr = NULL;
+ 437   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 438   1        Read_Dgusii_Vp(0xf0d0, arr, 6);
+ 439   1        ptr = memchr(arr, 0xff, 12);
+ 440   1        if(ptr != NULL){
+ 441   2            *ptr = '\0';
+ 442   2          if(!strcmp(arr, "admin"))
+ 443   2          {
+ 444   3              icl_cmd[3] = 0x14;  // 禁止对超级用户操作
+ 445   3          }
+ 446   2        }
+ 447   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 448   1      }
+ 449          void confirmDele(void){
+ 450   1        xdata u16 temp = 0x0000;
+ 451   1        Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
+ 452   1        deleterUser();
+ 453   1      }
+ 454          
+ 455          bit checkItem(void){
+ 456   1        xdata char password[12];
+ 457   1        xdata char *ptr;
+ 458   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0F};
+ 459   1        Read_Dgusii_Vp(0xf0d0, (u8*)&editor_dat, 16);
+ 460   1        if((editor_dat.name[0] == ' ') || (editor_dat.password[0] == ' ') || (editor_dat.authority[0] == ' ') ||
+ 461   1          (editor_dat.name[0] == '\0') || (editor_dat.password[0] == '\0') || (editor_dat.authority[0] == '\0') ||
+             - 
+ 462   1          (editor_dat.name[0] == (char)0xff)  || (editor_dat.password[0] == (char)0xff)  || (editor_dat.authority[
+             -0] == (char)0xff)){
+ 463   2          goto validation_failed;
+ 464   2        }
+ 465   1        // 检查密码是否符合要求6-9位
+ 466   1        memcpy(password, editor_dat.password, 12);
+ 467   1        ptr = memchr(password, 0xff, 12);
+ 468   1        if(ptr != NULL){
+ 469   2          *ptr = '\0';
+ 470   2        }
+ 471   1        if(strlen(password) < 5 || strlen(password) > 9){
+ 472   2          goto validation_failed;
+ 473   2        }
+ 474   1        // 检查权限是否合法
+ 475   1        if(!((editor_dat.authority[0] == '1') || (editor_dat.authority[0] == '2') || (editor_dat.authority[0] == 
+             -'3'))){
+ 476   2          goto validation_failed;
+ 477   2        }
+ 478   1        return 1;
+ 479   1        validation_failed:
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 9   
+
+ 480   1          Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 481   1          return 0;
+ 482   1      }
+ 483          
+ 484          void readFlash(u32 addr,u8* buff,u16 len){
+ 485   1        norflash_read(addr, buff, len);
+ 486   1      }
+ 487          
+ 488          /**
+ 489           * @brief  写入数据库
+ 490           * ! norflash写数据过程操作：
+ 491           * ToDo 第一步：读取norflash内容
+ 492           * ToDo 第二步：擦除norflash内容
+ 493           * ToDo 第三步：写入norflash处理后的内容
+ 494           * @param addr 数据库地址
+ 495           * @param buff 缓存地址
+ 496           * @param len 缓存数据长度
+ 497           * @param dat 新添加的数据
+ 498           */
+ 499          void writeFlashAdd(u32 addr,u16 len, PAGE_DATA_t dat){
+ 500   1        xdata u16 temp = len / 2;
+ 501   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0B};
+ 502   1        if(temp & 0x01){
+ 503   2          temp += 1;
+ 504   2        }
+ 505   1        norflash_read(addr, shared_memory.buff, temp);
+ 506   1        memcpy(shared_memory.buff + len, (u8*)&dat, 32);
+ 507   1        user_index++;
+ 508   1        shared_memory.buff[928] = user_index;
+ 509   1        norflash_write(addr, shared_memory.buff, 480);
+ 510   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 511   1        memset(shared_memory.buff, 0x00, 960);
+ 512   1        writeIndexFlash(user_index);
+ 513   1      }
+ 514          
+ 515          void writeFlashDelete(u32 addr, u16 len){
+ 516   1        xdata int i = 0;
+ 517   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x12};
+ 518   1        readFlash(addr, shared_memory.buff, 480);
+ 519   1        len = len / 32;
+ 520   1        for(i = len;i <= 29; i++){
+ 521   2          memcpy(shared_memory.userArr[i].name,shared_memory.userArr[i+1].name, 12);
+ 522   2          memcpy(shared_memory.userArr[i].password,shared_memory.userArr[i+1].password, 12);
+ 523   2          memcpy(shared_memory.userArr[i].authority,shared_memory.userArr[i+1].authority, 8);
+ 524   2        }
+ 525   1        norflash_write(addr, shared_memory.buff, 480);
+ 526   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 527   1        user_index--;
+ 528   1        memset(shared_memory.buff, 0x00, len * 32);
+ 529   1        writeIndexFlash(user_index);
+ 530   1      }
+ 531          
+ 532          /**
+ 533           * @brief 上一页
+ 534           * @param 无
+ 535           * @retval 无 
+ 536           * 
+ 537           */
+ 538          void prePage(void){
+ 539   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+ 540   1        xdata u8 arr[4], page[4];
+ 541   1        xdata u16 value = 0x0000;
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 10  
+
+ 542   1        norflash_read(464, arr, 2);
+ 543   1        // 获取总页数 从第一页开始
+ 544   1        // 存储数据在0
+ 545   1        Write_Dgusii_Vp(0xf080, (u8*)&value, sizeof(value) / 2);
+ 546   1        arr[3] = 0x00;
+ 547   1        arr[2] = 0x00;
+ 548   1        arr[1] = arr[0] % 5 == 0 ? arr[0] / 5: arr[0] / 5 + 1;
+ 549   1        arr[0] = 0x00;
+ 550   1        Write_Dgusii_Vp(0xf212, &arr, 2);
+ 551   1      
+ 552   1        Read_Dgusii_Vp(0xf1a0, &page, 2);
+ 553   1        page[0] = 0x00;
+ 554   1        page[1] = page[1] - 1 == 0 ? 1 : page[1] - 1;
+ 555   1        page[2] = 0x00;
+ 556   1        page[3] = 0x00;
+ 557   1        Write_Dgusii_Vp(0xf1a0, &page, 2);
+ 558   1      
+ 559   1        Write_Dgusii_Vp(0xf1a0, &page, 2);
+ 560   1        Write_Dgusii_Vp(0x84, icl_cmd, 2);
+ 561   1        pageShow(page[1]);
+ 562   1      }
+ 563          /**
+ 564           * @brief 下一页
+ 565           * @param 无
+ 566           * @retval 无
+ 567           * 
+ 568           */
+ 569          void nextPage(void){
+ 570   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+ 571   1        xdata u8 arr[4], page[4];
+ 572   1        xdata u8 index, temp;
+ 573   1        xdata u16 value = 0x0000;
+ 574   1        Write_Dgusii_Vp(0xf080, (u8*)&value, sizeof(value) / 2);
+ 575   1        norflash_read(464, arr, 2);
+ 576   1        index = arr[0];
+ 577   1        // 获取输入的值 判断大小
+ 578   1        Read_Dgusii_Vp(0xf1a0, page, 2);
+ 579   1        temp = page[1];
+ 580   1        temp++;
+ 581   1        arr[0] = 0x00;
+ 582   1        arr[1] = index % 5 == 0 ? index / 5: index / 5 + 1;
+ 583   1        arr[2] = 0x00;
+ 584   1        arr[3] = 0x00;
+ 585   1        Write_Dgusii_Vp(0xf212, arr, 2);
+ 586   1        if(temp * 5 > index){
+ 587   2          temp = arr[1];
+ 588   2        }
+ 589   1        page[0] = 0x00;
+ 590   1        page[1] = temp;
+ 591   1        page[2] = 0x00;
+ 592   1        page[3] = 0x00;
+ 593   1        Write_Dgusii_Vp(0xf1a0, page, 2);
+ 594   1        pageShow(page[1]);
+ 595   1      }
+ 596          
+ 597          /***
+ 598          * @brief  登录页面跳转
+ 599          * @param  无
+ 600          * @retval 无
+ 601          */
+ 602          void pageJump(void){
+ 603   1        xdata u8 arr[4];
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 11  
+
+ 604   1        xdata u8 index, temp;
+ 605   1        xdata u8 page[4];
+ 606   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+ 607   1        norflash_read(464, arr, 2);
+ 608   1        // 获取总页数 从第一页开始
+ 609   1        // 存储数据在0
+ 610   1        index = arr[0];
+ 611   1        // 获取输入的值 判断大小
+ 612   1        Read_Dgusii_Vp(0xf1a0, page, 2);
+ 613   1        temp = page[1];
+ 614   1        if(temp == 0){
+ 615   2          temp = 1;
+ 616   2        }
+ 617   1        if(temp * 5 > index){
+ 618   2          temp = index % 5 == 0 ? index / 5 : index / 5 + 1;
+ 619   2        }
+ 620   1        // 大端存储  低字节放在高位地址
+ 621   1        page[0] = 0x00;
+ 622   1        page[1] = temp;
+ 623   1        page[2] = 0x00;
+ 624   1        page[3] = 0x00;
+ 625   1        Write_Dgusii_Vp(0xf1a0, &page, 2);
+ 626   1        // 总页数
+ 627   1        page[1] = index % 5 == 0 ? index / 5 : index / 5 + 1; 
+ 628   1        Write_Dgusii_Vp(0xf212, page, 2);
+ 629   1        // 需要跳转触发
+ 630   1        pageShow(temp);
+ 631   1      }
+ 632          
+ 633          /***
+ 634           * @brief  显示页面
+ 635           * @param  index 页面索引
+ 636           * @retval 无
+ 637           */
+ 638          void pageShow(u8 index){
+ 639   1        norflash_read(80 * (index - 1), shared_memory.buff, 80);
+ 640   1        Write_Dgusii_Vp(0xf1c0, shared_memory.buff, 80);
+ 641   1        memset(shared_memory.buff, 0x00, 160);
+ 642   1        return;
+ 643   1      } 
+ 644          
+ 645          void backMainPage(void){
+ 646   1        xdata u8 temp[4];
+ 647   1        xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0D};
+ 648   1        xdata u16 value = 0x0000;
+ 649   1        Write_Dgusii_Vp(0xf080, (u8*)&value, 2);
+ 650   1        Read_Dgusii_Vp(0xf060, temp, 2);
+ 651   1        if(!((temp[0] == ' ') || (temp[0] == '\0') ||  (temp[0] == (char)0xff))){
+ 652   2          icl_cmd[3] = 0x02;
+ 653   2        }
+ 654   1        Write_Dgusii_Vp(0x84,icl_cmd,2);
+ 655   1      }
+ 656          
+ 657          bit searchUser(PAGE_DATA_t* dat){
+ 658   1        xdata u8 i;
+ 659   1        xdata char name[12];
+ 660   1        xdata char password[12];
+ 661   1        xdata char authority[8];
+ 662   1        xdata char userName[12];
+ 663   1        xdata char userPassword[12];
+ 664   1        xdata char userAuthority[8];
+ 665   1      
+C51 COMPILER V9.54   LOGIN                                                                 08/13/2025 16:56:20 PAGE 12  
+
+ 666   1        // 辅助函数：安全复制并处理0xFF终止符
+ 667   1          #define SAFE_COPY(dst, src, len) do { \
+ 668   1              char *p = memchr(src, 0xFF, len); \
+ 669   1              if (p) *p = '\0'; \
+ 670   1              strncpy(dst, src, len); \
+ 671   1              dst[len-1] = '\0'; \
+ 672   1          } while(0)
+ 673   1          
+ 674   1          SAFE_COPY(name, dat->name, sizeof(name));
+ 675   1          SAFE_COPY(password, dat->password, sizeof(password));
+ 676   1          SAFE_COPY(authority, dat->authority, sizeof(authority));
+ 677   1        readFlash(0, shared_memory.buff, 480);
+ 678   1        for(i = 0; i < 28; i++){
+ 679   2          SAFE_COPY(userName, shared_memory.userArr[i].name, sizeof(userName));
+ 680   2          SAFE_COPY(userPassword, shared_memory.userArr[i].password, sizeof(userPassword));
+ 681   2          SAFE_COPY(userAuthority, shared_memory.userArr[i].authority, sizeof(userAuthority));
+ 682   2          if(!strcmp(password, userPassword) && !strcmp(name, userName) && !strcmp(authority, userAuthority)){
+ 683   3            // 清除原来的登录信息
+ 684   3            memset(&now_dat, 0xff, 20);
+ 685   3            memcpy(now_dat.presentUser, page_dat.name, 12);
+ 686   3            memcpy(now_dat.presentAuthority, page_dat.authority,8);
+ 687   3            memset(shared_memory.buff, 0x00, 1024);
+ 688   3            return 1;
+ 689   3          }
+ 690   2        }
+ 691   1        return 0;
+ 692   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   6712    ----
+   CONSTANT SIZE    =    168    ----
+   XDATA SIZE       =    166     540
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+   EDATA SIZE       =   ----    ----
+   HDATA SIZE       =   ----    ----
+   XDATA CONST SIZE =   ----    ----
+   FAR CONST SIZE   =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

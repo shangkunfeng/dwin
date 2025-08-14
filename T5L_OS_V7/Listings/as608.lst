@@ -1,0 +1,679 @@
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 1   
+
+
+C51 COMPILER V9.55, COMPILATION OF MODULE AS608
+OBJECT MODULE PLACED IN .\obj\as608.obj
+COMPILER INVOKED BY: d:\Keil_v5\C51\BIN\C51.EXE as608.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51) DEBUG PRINT
+                    -(.\Listings\as608.lst) OBJECT(.\obj\as608.obj)
+
+line level    source
+
+   1          //////////////////////////////////////////////////////////////////////////////////       
+   2          //本程序只供学习使用，未经作者许可，不得用于其它任何用途
+   3          //ALIENTEK 战舰V3 STM32开发板
+   4          //ATK-AS608指纹识别模块驱动代码    
+   5          //正点原子@ALIENTEK
+   6          //技术论坛:www.openedv.com
+   7          //创建日期:2016/3/29
+   8          //版本：V1.0
+   9          //版权所有，盗版必究。
+  10          //Copyright(C) 广州市星翼电子科技有限公司 2014-2024
+  11          //All rights data1erved                                                                   
+  12          //////////////////////////////////////////////////////////////////////////////////      
+  13          #include <string.h>
+  14          //#include "delay.h"    
+  15          //#include "usart2.h"
+  16          #include "as608.h"
+  17          #include "sys.h"
+  18          #include "uart.h"
+  19          
+  20          
+  21          u32 AS608Addr = 0XFFFFFFFF; //默认
+  22          
+  23          //初始化PA6为下拉输入               
+  24          //读摸出感应状态(触摸感应时输出高电平信号)
+  25          void PS_StaGPIO_Init(void)
+  26          {   
+  27   1      //      RCC->APB1ENR |= 1<<2;//使能PORTA时钟
+  28   1      //      GPIOA->CRL &=0XF0FFFFFF;//复位PA6
+  29   1      //      GPIOA->CRL |=0X08000000;//输入模式，默认下拉
+  30   1      //      GPIOA->BRR |=1<<6;//下拉
+  31   1      }
+  32          ////串口发送一个字节
+  33          //static void Uart4_Tx_write2buff(u8 data11)
+  34          //{
+  35          ////    while((USART2->SR&0X40)==0); 
+  36          ////    USART2->DR = data11;
+  37          //}
+  38          //发送包头
+  39          static void SendHead(void)
+  40          {
+  41   1              
+  42   1              Uart4_Tx_write2buff(0xEF);
+  43   1              Uart4_Tx_write2buff(0x01);
+  44   1      }
+  45          //发送地址
+  46          static void SendAddr(void)
+  47          {
+  48   1              Uart4_Tx_write2buff(AS608Addr>>24);
+  49   1              Uart4_Tx_write2buff(AS608Addr>>16);
+  50   1              Uart4_Tx_write2buff(AS608Addr>>8);
+  51   1              Uart4_Tx_write2buff(AS608Addr);
+  52   1      }
+  53          //发送包标识,
+  54          static void SendFlag(u8 flag)
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 2   
+
+  55          {
+  56   1              Uart4_Tx_write2buff(flag);
+  57   1      }
+  58          //发送包长度
+  59          static void SendLength(int length)
+  60          {
+  61   1              Uart4_Tx_write2buff(length>>8);
+  62   1              Uart4_Tx_write2buff(length);
+  63   1      }
+  64          //发送指令码
+  65          static void Sendcmd(u8 cmd)
+  66          {
+  67   1              Uart4_Tx_write2buff(cmd);
+  68   1      }
+  69          //发送校验和
+  70          static void SendCheck(u16 check)
+  71          {
+  72   1              Uart4_Tx_write2buff(check>>8);
+  73   1              Uart4_Tx_write2buff(check);
+  74   1      }
+  75          //判断中断接收的数组有没有应答包
+  76          //waittime为等待中断接收数据的时间（单位1ms）
+  77          //返回值：数据包首地址
+  78          static u8 *JudgeStr(u16 waittime)
+  79          {
+  80   1              char *data1;
+  81   1              u8 str[8];
+  82   1              str[0]=0xef;str[1]=0x01;str[2]=AS608Addr>>24;
+  83   1              str[3]=AS608Addr>>16;str[4]=AS608Addr>>8;
+  84   1              str[5]=AS608Addr;str[6]=0x07;str[7]='\0';
+  85   1              while(--waittime)
+  86   1              {
+  87   2                      delay_ms(1);
+  88   2                      
+  89   2                      if(Uart4.Rx_Flag & Uart_Rev_Ok)
+  90   2                      {
+  91   3                              Uart4.Rx_Flag &= ~Uart_Rev_Ok;
+  92   3                              Uart4.Rx_Write = 0;
+  93   3                              data1=strstr((u8 *)Uart4_Rx_Buffer,(u8 *)str);
+  94   3                              
+  95   3                              if(data1)
+  96   3                                      return (u8*)data1;      
+  97   3                      }
+  98   2              }
+  99   1              return 0;
+ 100   1      }
+ 101          //录入图像 PS_GetImage
+ 102          //功能:探测手指，探测到后录入指纹图像存于ImageBuffer。 
+ 103          //模块返回确认字
+ 104          u8 PS_GetImage(void)
+ 105          {
+ 106   1              u16 temp;
+ 107   1              u8  ensure;
+ 108   1              u8  *data1;
+ 109   1              SendHead();
+ 110   1              SendAddr();
+ 111   1              SendFlag(0x01);//命令包标识
+ 112   1              SendLength(0x03);
+ 113   1              Sendcmd(0x01);
+ 114   1              temp =  0x01+0x03+0x01;
+ 115   1              SendCheck(temp);
+ 116   1              data1=JudgeStr(500);
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 3   
+
+ 117   1              if(data1)
+ 118   1                      ensure=data1[9];
+ 119   1              else
+ 120   1                      ensure=0xff;
+ 121   1              return ensure;
+ 122   1      }
+ 123          //生成特征 PS_GenChar
+ 124          //功能:将ImageBuffer中的原始图像生成指纹特征文件存于CharBuffer1或CharBuffer2                     
+ 125          //参数:BufferID --> charBuffer1:0x01    charBuffer1:0x02                                                                                                
+ 126          //模块返回确认字
+ 127          u8 PS_GenChar(u8 BufferID)
+ 128          {
+ 129   1              u16 temp;
+ 130   1              u8  ensure;
+ 131   1              u8  *data1;
+ 132   1              SendHead();
+ 133   1              SendAddr();
+ 134   1              SendFlag(0x01);//命令包标识
+ 135   1              SendLength(0x04);
+ 136   1              Sendcmd(0x02);
+ 137   1              Uart4_Tx_write2buff(BufferID);
+ 138   1              temp = 0x01+0x04+0x02+BufferID;
+ 139   1              SendCheck(temp);
+ 140   1              data1=JudgeStr(2000);
+ 141   1              if(data1)
+ 142   1                      ensure=data1[9];
+ 143   1              else
+ 144   1                      ensure=0xff;
+ 145   1              return ensure;
+ 146   1      }
+ 147          //精确比对两枚指纹特征 PS_Match
+ 148          //功能:精确比对CharBuffer1 与CharBuffer2 中的特征文件 
+ 149          //模块返回确认字
+ 150          u8 PS_Match(void)
+ 151          {
+ 152   1              u16 temp;
+ 153   1        u8  ensure;
+ 154   1              u8  *data1;
+ 155   1              SendHead();
+ 156   1              SendAddr();
+ 157   1              SendFlag(0x01);//命令包标识
+ 158   1              SendLength(0x03);
+ 159   1              Sendcmd(0x03);
+ 160   1              temp = 0x01+0x03+0x03;
+ 161   1              SendCheck(temp);
+ 162   1              data1=JudgeStr(2000);
+ 163   1              if(data1)
+ 164   1                      ensure=data1[9];
+ 165   1              else
+ 166   1                      ensure=0xff;
+ 167   1              return ensure;
+ 168   1      }
+ 169          //搜索指纹 PS_Search
+ 170          //功能:以CharBuffer1或CharBuffer2中的特征文件搜索整个或部分指纹库.若搜索到，则返回页码。                        
+ 171          //参数:  BufferID @ref CharBuffer1      CharBuffer2
+ 172          //说明:  模块返回确认字，页码（相配指纹模板）
+ 173          u8 PS_Search(u8 BufferID,u16 StartPage,u16 PageNum,SearchResult *p)
+ 174          {
+ 175   1              u16 temp;
+ 176   1        u8  ensure;
+ 177   1              u8  *data1;
+ 178   1              SendHead();
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 4   
+
+ 179   1              SendAddr();
+ 180   1              SendFlag(0x01);//命令包标识
+ 181   1              SendLength(0x08);
+ 182   1              Sendcmd(0x04);
+ 183   1              Uart4_Tx_write2buff(BufferID);
+ 184   1              Uart4_Tx_write2buff(StartPage>>8);
+ 185   1              Uart4_Tx_write2buff(StartPage);
+ 186   1              Uart4_Tx_write2buff(PageNum>>8);
+ 187   1              Uart4_Tx_write2buff(PageNum);
+ 188   1              temp = 0x01+0x08+0x04+BufferID
+ 189   1              +(StartPage>>8)+(u8)StartPage
+ 190   1              +(PageNum>>8)+(u8)PageNum;
+ 191   1              SendCheck(temp);
+ 192   1              data1=JudgeStr(2000);
+ 193   1              if(data1)
+ 194   1              {
+ 195   2                      ensure = data1[9];
+ 196   2                      p->pageID   =(data1[10]<<8)+data1[11];
+ 197   2                      p->mathscore=(data1[12]<<8)+data1[13];  
+ 198   2              }
+ 199   1              else
+ 200   1                      ensure = 0xff;
+ 201   1              return ensure;  
+ 202   1      }
+ 203          //合并特征（生成模板）PS_RegModel
+ 204          //功能:将CharBuffer1与CharBuffer2中的特征文件合并生成 模板,结果存于CharBuffer1与CharBuffer2     
+ 205          //说明:  模块返回确认字
+ 206          u8 PS_RegModel(void)
+ 207          {
+ 208   1              u16 temp;
+ 209   1        u8  ensure;
+ 210   1              u8  *data1;
+ 211   1              SendHead();
+ 212   1              SendAddr();
+ 213   1              SendFlag(0x01);//命令包标识
+ 214   1              SendLength(0x03);
+ 215   1              Sendcmd(0x05);
+ 216   1              temp = 0x01+0x03+0x05;
+ 217   1              SendCheck(temp);
+ 218   1              data1=JudgeStr(2000);
+ 219   1              if(data1)
+ 220   1                      ensure=data1[9];
+ 221   1              else
+ 222   1                      ensure=0xff;
+ 223   1              return ensure;          
+ 224   1      }
+ 225          //储存模板 PS_StoreChar
+ 226          //功能:将 CharBuffer1 或 CharBuffer2 中的模板文件存到 PageID 号flash数据库位置。                        
+ 227          //参数:  BufferID @ref charBuffer1:0x01 charBuffer1:0x02
+ 228          //       PageID（指纹库位置号）
+ 229          //说明:  模块返回确认字
+ 230          u8 PS_StoreChar(u8 BufferID,u16 PageID)
+ 231          {
+ 232   1              u16 temp;
+ 233   1        u8  ensure;
+ 234   1              u8  *data1;
+ 235   1              SendHead();
+ 236   1              SendAddr();
+ 237   1              SendFlag(0x01);//命令包标识
+ 238   1              SendLength(0x06);
+ 239   1              Sendcmd(0x06);
+ 240   1              Uart4_Tx_write2buff(BufferID);
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 5   
+
+ 241   1              Uart4_Tx_write2buff(PageID>>8);
+ 242   1              Uart4_Tx_write2buff(PageID);
+ 243   1              temp = 0x01+0x06+0x06+BufferID
+ 244   1              +(PageID>>8)+(u8)PageID;
+ 245   1              SendCheck(temp);
+ 246   1              data1=JudgeStr(2000);
+ 247   1              if(data1)
+ 248   1                      ensure=data1[9];
+ 249   1              else
+ 250   1                      ensure=0xff;
+ 251   1              return ensure;  
+ 252   1      }
+ 253          //删除模板 PS_DeletChar
+ 254          //功能:  删除flash数据库中指定ID号开始的N个指纹模板
+ 255          //参数:  PageID(指纹库模板号)，N删除的模板个数。
+ 256          //说明:  模块返回确认字
+ 257          u8 PS_DeletChar(u16 PageID,u16 N)
+ 258          {
+ 259   1              u16 temp;
+ 260   1        u8  ensure;
+ 261   1              u8  *data1;
+ 262   1              SendHead();
+ 263   1              SendAddr();
+ 264   1              SendFlag(0x01);//命令包标识
+ 265   1              SendLength(0x07);
+ 266   1              Sendcmd(0x0C);
+ 267   1              Uart4_Tx_write2buff(PageID>>8);
+ 268   1              Uart4_Tx_write2buff(PageID);
+ 269   1              Uart4_Tx_write2buff(N>>8);
+ 270   1              Uart4_Tx_write2buff(N);
+ 271   1              temp = 0x01+0x07+0x0C
+ 272   1              +(PageID>>8)+(u8)PageID
+ 273   1              +(N>>8)+(u8)N;
+ 274   1              SendCheck(temp);
+ 275   1              data1=JudgeStr(2000);
+ 276   1              if(data1)
+ 277   1                      ensure=data1[9];
+ 278   1              else
+ 279   1                      ensure=0xff;
+ 280   1              return ensure;
+ 281   1      }
+ 282          //清空指纹库 PS_Empty
+ 283          //功能:  删除flash数据库中所有指纹模板
+ 284          //参数:  无
+ 285          //说明:  模块返回确认字
+ 286          u8 PS_Empty(void)
+ 287          {
+ 288   1              u16 temp;
+ 289   1        u8  ensure;
+ 290   1              u8  *data1;
+ 291   1              SendHead();
+ 292   1              SendAddr();
+ 293   1              SendFlag(0x01);//命令包标识
+ 294   1              SendLength(0x03);
+ 295   1              Sendcmd(0x0D);
+ 296   1              temp = 0x01+0x03+0x0D;
+ 297   1              SendCheck(temp);
+ 298   1              data1=JudgeStr(2000);
+ 299   1              if(data1)
+ 300   1                      ensure=data1[9];
+ 301   1              else
+ 302   1                      ensure=0xff;
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 6   
+
+ 303   1              return ensure;
+ 304   1      }
+ 305          //写系统寄存器 PS_WriteReg
+ 306          //功能:  写模块寄存器
+ 307          //参数:  寄存器序号RegNum:4\5\6
+ 308          //说明:  模块返回确认字
+ 309          u8 PS_WriteReg(u8 RegNum,u8 DATA)
+ 310          {
+ 311   1              u16 temp;
+ 312   1        u8  ensure;
+ 313   1              u8  *data1;
+ 314   1              SendHead();
+ 315   1              SendAddr();
+ 316   1              SendFlag(0x01);//命令包标识
+ 317   1              SendLength(0x05);
+ 318   1              Sendcmd(0x0E);
+ 319   1              Uart4_Tx_write2buff(RegNum);
+ 320   1              Uart4_Tx_write2buff(DATA);
+ 321   1              temp = RegNum+DATA+0x01+0x05+0x0E;
+ 322   1              SendCheck(temp);
+ 323   1              data1=JudgeStr(2000);
+ 324   1              if(data1)
+ 325   1                      ensure=data1[9];
+ 326   1              else
+ 327   1                      ensure=0xff;
+ 328   1              if(ensure==0)
+ 329   1                      printf("\r\n设置参数成功！");
+ 330   1              else
+ 331   1                      printf("\r\n%s",EnsureMessage(ensure));
+ 332   1              return ensure;
+ 333   1      }
+ 334          //读系统基本参数 PS_ReadSysPara
+ 335          //功能:  读取模块的基本参数（波特率，包大小等)
+ 336          //参数:  无
+ 337          //说明:  模块返回确认字 + 基本参数（16bytes）
+ 338          u8 PS_ReadSysPara(SysPara *p)
+ 339          {
+ 340   1              u16 temp;
+ 341   1        u8  ensure;
+ 342   1              u8  *data1;
+ 343   1              SendHead();
+ 344   1              SendAddr();
+ 345   1              SendFlag(0x01);//命令包标识
+ 346   1              SendLength(0x03);
+ 347   1              Sendcmd(0x0F);
+ 348   1              temp = 0x01+0x03+0x0F;
+ 349   1              SendCheck(temp);
+ 350   1              data1=JudgeStr(1000);
+ 351   1              if(data1)
+ 352   1              {
+ 353   2                      ensure = data1[9];
+ 354   2                      p->PS_max = (data1[14]<<8)+data1[15];
+ 355   2                      p->PS_level = data1[17];
+ 356   2                      p->PS_addr=(data1[18]<<24)+(data1[19]<<16)+(data1[20]<<8)+data1[21];
+ 357   2                      p->PS_size = data1[23];
+ 358   2                      p->PS_N = data1[25];
+ 359   2      
+ 360   2                      //p->PS_max = 10;
+ 361   2              }               
+ 362   1              else
+ 363   1                      ensure=0xff;
+ 364   1              if(ensure==0x00)
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 7   
+
+ 365   1              {
+ 366   2                      printf("\r\n模块最大指纹容量=%d",p->PS_max);
+ 367   2                      printf("\r\n对比等级=%d",p->PS_level);
+ 368   2                      printf("\r\n地址=%x",p->PS_addr);
+ 369   2                      printf("\r\n波特率=%d",p->PS_N*9600);
+ 370   2              }
+ 371   1              else 
+ 372   1                              printf("\r\n%s",EnsureMessage(ensure));
+ 373   1              return ensure;
+ 374   1      }
+ 375          //设置模块地址 PS_SetAddr
+ 376          //功能:  设置模块地址
+ 377          //参数:  PS_addr
+ 378          //说明:  模块返回确认字
+ 379          u8 PS_SetAddr(u32 PS_addr)
+ 380          {
+ 381   1              u16 temp;
+ 382   1        u8  ensure;
+ 383   1              u8  *data1;
+ 384   1              SendHead();
+ 385   1              SendAddr();
+ 386   1              SendFlag(0x01);//命令包标识
+ 387   1              SendLength(0x07);
+ 388   1              Sendcmd(0x15);
+ 389   1              Uart4_Tx_write2buff(PS_addr>>24);
+ 390   1              Uart4_Tx_write2buff(PS_addr>>16);
+ 391   1              Uart4_Tx_write2buff(PS_addr>>8);
+ 392   1              Uart4_Tx_write2buff(PS_addr);
+ 393   1              temp = 0x01+0x07+0x15
+ 394   1              +(u8)(PS_addr>>24)+(u8)(PS_addr>>16)
+ 395   1              +(u8)(PS_addr>>8) +(u8)PS_addr;                         
+ 396   1              SendCheck(temp);
+ 397   1              AS608Addr=PS_addr;//发送完指令，更换地址
+ 398   1        data1=JudgeStr(2000);
+ 399   1              if(data1)
+ 400   1                      ensure=data1[9];
+ 401   1              else
+ 402   1                      ensure=0xff;    
+ 403   1                      AS608Addr = PS_addr;
+ 404   1              if(ensure==0x00)
+ 405   1                      printf("\r\n设置地址成功！");
+ 406   1              else
+ 407   1                      printf("\r\n%s",EnsureMessage(ensure));
+ 408   1              return ensure;
+ 409   1      }
+ 410          //功能： 模块内部为用户开辟了256bytes的FLASH空间用于存用户记事本,
+ 411          //      该记事本逻辑上被分成 16 个页。
+ 412          //参数:  NotePageNum(0~15),Byte32(要写入内容，32个字节)
+ 413          //说明:  模块返回确认字
+ 414          u8 PS_WriteNotepad(u8 NotePageNum,u8 *Byte32)
+ 415          {
+ 416   1              u16 temp;
+ 417   1        u8  ensure,i;
+ 418   1              u8  *data1;
+ 419   1              SendHead();
+ 420   1              SendAddr();
+ 421   1              SendFlag(0x01);//命令包标识
+ 422   1              SendLength(36);
+ 423   1              Sendcmd(0x18);
+ 424   1              Uart4_Tx_write2buff(NotePageNum);
+ 425   1              for(i=0;i<32;i++)
+ 426   1               {
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 8   
+
+ 427   2                       Uart4_Tx_write2buff(Byte32[i]);
+ 428   2                       temp += Byte32[i];
+ 429   2               }
+ 430   1        temp =0x01+36+0x18+NotePageNum+temp;
+ 431   1              SendCheck(temp);
+ 432   1        data1=JudgeStr(2000);
+ 433   1              if(data1)
+ 434   1                      ensure=data1[9];
+ 435   1              else
+ 436   1                      ensure=0xff;
+ 437   1              return ensure;
+ 438   1      }
+ 439          //读记事PS_ReadNotepad
+ 440          //功能：  读取FLASH用户区的128bytes数据
+ 441          //参数:  NotePageNum(0~15)
+ 442          //说明:  模块返回确认字+用户信息
+ 443          u8 PS_ReadNotepad(u8 NotePageNum,u8 *Byte32)
+ 444          {
+ 445   1              u16 temp;
+ 446   1        u8  ensure,i;
+ 447   1              u8  *data1;
+ 448   1              SendHead();
+ 449   1              SendAddr();
+ 450   1              SendFlag(0x01);//命令包标识
+ 451   1              SendLength(0x04);
+ 452   1              Sendcmd(0x19);
+ 453   1              Uart4_Tx_write2buff(NotePageNum);
+ 454   1              temp = 0x01+0x04+0x19+NotePageNum;
+ 455   1              SendCheck(temp);
+ 456   1        data1=JudgeStr(2000);
+ 457   1              if(data1)
+ 458   1              {
+ 459   2                      ensure=data1[9];
+ 460   2                      for(i=0;i<32;i++)
+ 461   2                      {
+ 462   3                              Byte32[i]=data1[10+i];
+ 463   3                      }
+ 464   2              }
+ 465   1              else
+ 466   1                      ensure=0xff;
+ 467   1              return ensure;
+ 468   1      }
+ 469          //高速搜索PS_HighSpeedSearch
+ 470          //功能：以 CharBuffer1或CharBuffer2中的特征文件高速搜索整个或部分指纹库。
+ 471          //                若搜索到，则返回页码,该指令对于的确存在于指纹库中 ，且登录时质量
+ 472          //                很好的指纹，会很快给出搜索结果。
+ 473          //参数:  BufferID， StartPage(起始页)，PageNum（页数）
+ 474          //说明:  模块返回确认字+页码（相配指纹模板）
+ 475          u8 PS_HighSpeedSearch(u8 BufferID,u16 StartPage,u16 PageNum,SearchResult *p)
+ 476          {
+ 477   1              u16 temp;
+ 478   1        u8  ensure;
+ 479   1              u8  *data1;
+ 480   1              SendHead();
+ 481   1              SendAddr();
+ 482   1              SendFlag(0x01);//命令包标识
+ 483   1              SendLength(0x08);
+ 484   1              Sendcmd(0x1b);
+ 485   1              Uart4_Tx_write2buff(BufferID);
+ 486   1              Uart4_Tx_write2buff(StartPage>>8);
+ 487   1              Uart4_Tx_write2buff(StartPage);
+ 488   1              Uart4_Tx_write2buff(PageNum>>8);
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 9   
+
+ 489   1              Uart4_Tx_write2buff(PageNum);
+ 490   1              temp = 0x01+0x08+0x1b+BufferID
+ 491   1              +(StartPage>>8)+(u8)StartPage
+ 492   1              +(PageNum>>8)+(u8)PageNum;
+ 493   1              SendCheck(temp);
+ 494   1              data1=JudgeStr(2000);
+ 495   1              if(data1)
+ 496   1              {
+ 497   2                      ensure=data1[9];
+ 498   2                      p->pageID       =(data1[10]<<8) +data1[11];
+ 499   2                      p->mathscore=(data1[12]<<8) +data1[13];
+ 500   2                      Write_Dgusii_Vp(Finger_ID,(u8*)&p->pageID,1);
+ 501   2              }
+ 502   1              else
+ 503   1                      ensure=0xff;
+ 504   1              return ensure;
+ 505   1      }
+ 506          //读有效模板个数 PS_ValidTempleteNum
+ 507          //功能：读有效模板个数
+ 508          //参数: 无
+ 509          //说明: 模块返回确认字+有效模板个数ValidN
+ 510          u8 PS_ValidTempleteNum(u16 *ValidN)
+ 511          {
+ 512   1              u16 temp;
+ 513   1              u8  ensure;
+ 514   1              u8      *data1;
+ 515   1      
+ 516   1              SendHead();
+ 517   1              SendAddr();
+ 518   1              SendFlag(0x01);//命令包标识
+ 519   1              SendLength(0x03);
+ 520   1              Sendcmd(0x1d);
+ 521   1              temp = 0x01+0x03+0x1d;
+ 522   1              SendCheck(temp);
+ 523   1              data1=JudgeStr(2000);
+ 524   1              if(data1)
+ 525   1              {
+ 526   2                      ensure=data1[9];
+ 527   2                      *ValidN = (data1[10]<<8) +data1[11];
+ 528   2              }               
+ 529   1              else
+ 530   1                      ensure=0xff;
+ 531   1              
+ 532   1              if(ensure==0x00)
+ 533   1              {
+ 534   2                      Write_Dgusii_Vp(Valid_FingerNum,(u8*)ValidN,1);
+ 535   2                      //printf("\r\n有效指纹个数=%d",(data1[10]<<8)+data1[11]);
+ 536   2              }
+ 537   1              else
+ 538   1                      printf("\r\n%s",EnsureMessage(ensure));
+ 539   1              return ensure;
+ 540   1      }
+ 541          //与AS608握手 PS_HandShake
+ 542          //参数: PS_Addr地址指针
+ 543          //说明: 模块返新地址（正确地址）        
+ 544          u8 PS_HandShake(u32 *PS_Addr)
+ 545          {
+ 546   1              SendHead();
+ 547   1              SendAddr();
+ 548   1              Uart4_Tx_write2buff(0X01);
+ 549   1              Uart4_Tx_write2buff(0X00);
+ 550   1              Uart4_Tx_write2buff(0X00);      
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 10  
+
+ 551   1      //      delay_us(10000);
+ 552   1      //      if(USART2_RX_STA&0X8000)//接收到数据
+ 553   1      //      {               
+ 554   1      //              if(//判断是不是模块返回的应答包                         
+ 555   1      //                              USART2_RX_BUF[0]==0XEF
+ 556   1      //                              &&USART2_RX_BUF[1]==0X01
+ 557   1      //                              &&USART2_RX_BUF[6]==0X07
+ 558   1      //                      )
+ 559   1      //                      {
+ 560   1      //                              *PS_Addr=(USART2_RX_BUF[2]<<24) + (USART2_RX_BUF[3]<<16)
+ 561   1      //                                                              +(USART2_RX_BUF[4]<<8) + (USART2_RX_BUF[5]);
+ 562   1      //                              USART2_RX_STA=0;
+ 563   1      //                              return 0;
+ 564   1      //                      }
+ 565   1      //              USART2_RX_STA=0;                                        
+ 566   1      //      }
+ 567   1              return 1;               
+ 568   1      }
+*** WARNING C280 IN LINE 544 OF as608.c: 'PS_Addr': unreferenced local variable
+ 569          //模块应答包确认码信息解析
+ 570          //功能：解析确认码错误信息返回信息
+ 571          //参数: ensure
+ 572          const char *EnsureMessage(u8 ensure) 
+ 573          {
+ 574   1              const char *p;
+ 575   1              switch(ensure)
+ 576   1              {
+ 577   2                      case  0x00:
+ 578   2                              p="OK";break;           
+ 579   2                      case  0x01:
+ 580   2                              p="数据包接收错误";break;
+ 581   2                      case  0x02:
+ 582   2                              p="传感器上没有手指";break;
+ 583   2                      case  0x03:
+ 584   2                              p="录入指纹图像失败";break;
+ 585   2                      case  0x04:
+ 586   2                              p="指纹图像太干、太淡而生不成特征";break;
+ 587   2                      case  0x05:
+ 588   2                              p="指纹图像太湿、太糊而生不成特征";break;
+ 589   2                      case  0x06:
+ 590   2                              p="指纹图像太乱而生不成特征";break;
+ 591   2                      case  0x07:
+ 592   2                              p="指纹图像正常，但特征点太少（或面积太小）而生不成特征";break;
+ 593   2                      case  0x08:
+ 594   2                              p="指纹不匹配";break;
+ 595   2                      case  0x09:
+ 596   2                              p="没搜索到指纹";break;
+ 597   2                      case  0x0a:
+ 598   2                              p="特征合并失败";break;
+ 599   2                      case  0x0b:
+ 600   2                              p="访问指纹库时地址序号超出指纹库范围";
+ 601   2                      case  0x10:
+ 602   2                              p="删除模板失败";break;
+ 603   2                      case  0x11:
+ 604   2                              p="清空指纹库失败";break;       
+ 605   2                      case  0x15:
+ 606   2                              p="缓冲区内没有有效原始图而生不成图像";break;
+ 607   2                      case  0x18:
+ 608   2                              p="读写 FLASH 出错";break;
+ 609   2                      case  0x19:
+ 610   2                              p="未定义错误";break;
+ 611   2                      case  0x1a:
+C51 COMPILER V9.55   AS608                                                                 03/04/2021 16:44:28 PAGE 11  
+
+ 612   2                              p="无效寄存器号";break;
+ 613   2                      case  0x1b:
+ 614   2                              p="寄存器设定内容错误";break;
+ 615   2                      case  0x1c:
+ 616   2                              p="记事本页码指定错误";break;
+ 617   2                      case  0x1f:
+ 618   2                              p="指纹库满";break;
+ 619   2                      case  0x20:
+ 620   2                              p="地址错误";break;
+ 621   2                      default :
+ 622   2                              p="模块返回确认码有误";break;
+ 623   2              }
+ 624   1       return p;      
+ 625   1      }
+ 626          
+ 627          
+ 628          
+ 629          
+ 630          
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   4467    ----
+   CONSTANT SIZE    =    533    ----
+   XDATA SIZE       =      4     162
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+   EDATA SIZE       =   ----    ----
+   HDATA SIZE       =   ----    ----
+   XDATA CONST SIZE =   ----    ----
+   FAR CONST SIZE   =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  1 WARNING(S),  0 ERROR(S)
