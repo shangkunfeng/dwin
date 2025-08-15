@@ -37,10 +37,12 @@ xdata void (*(funcPtr[19]))() = {
 	jupmpDele,					// 跳转删除用户界面
 	// 编号17界面对应函数
 	confirmDele,                // 确认删除用户
-	pageJmp, 
-	prePage,
-	nextPage,   
-	returnPage
+	// 编号10界面对应函数
+	prePage,					// 上一页
+	nextPage,					// 下一页
+	pageJmp, 					// 翻页
+	// 编号25界面对应函数
+	saveLoginInfo,				// 保存登录信息
 }; //函数指针数组
 
 void sys_delay_about_ms(u16 ms)
@@ -282,7 +284,7 @@ void displayMenu(void){
 	}
 	now_dat.presentAuthority[7] = '\0';
 	if(strcmp(now_dat.presentUser, "admin") || strcmp(now_dat.presentAuthority, "1")){
-		icl_cmd[3] = 0x07;
+		icl_cmd[3] = 0x17;
 	}
 	Write_Dgusii_Vp(0x84,icl_cmd,2);
 }
@@ -423,12 +425,7 @@ void saveEditorUser(void){
 	    editorUser();
 	}
 }
-void returnPage(void){
-	xdata u16 temp = 0x0000;
-	xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x0c};
-    Write_Dgusii_Vp(0xf080, (u8*)&temp, 2);
-	Write_Dgusii_Vp(0x84, icl_cmd, 2);
-}
+
 void jupmpDele(void){
 	xdata u16 temp = 0x0000;
 	xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x11};
@@ -536,7 +533,7 @@ void writeFlashDelete(u32 addr, u16 len){
  * 
  */
 void prePage(void){
-	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0A};
 	xdata u8 arr[4], page[4];
 	xdata u16 value = 0x0000;
 	norflash_read(464, arr, 2);
@@ -567,7 +564,7 @@ void prePage(void){
  * 
  */
 void nextPage(void){
-	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0A};
 	xdata u8 arr[4], page[4];
 	xdata u8 index, temp;
 	xdata u16 value = 0x0000;
@@ -603,7 +600,7 @@ void pageJump(void){
 	xdata u8 arr[4];
 	xdata u8 index, temp;
 	xdata u8 page[4];
-	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0d};
+	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x0A};
 	norflash_read(464, arr, 2);
 	// 获取总页数 从第一页开始
 	// 存储数据在0
@@ -689,4 +686,23 @@ bit searchUser(PAGE_DATA_t* dat){
 		}
 	}
 	return 0;
+}
+
+void saveLoginInfo(void){
+	xdata u16 value = 0x0000;
+	xdata u8 arr[20] = {
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	};
+	xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x01};
+	xdata u8 temp[4];
+	Write_Dgusii_Vp(0xf080, (u8*)&value, 2); 
+	Read_Dgusii_Vp(0xf040, temp, 2);
+	if(temp[0]){
+		norflash_write(480, (u8*)&now_dat, 10);
+	}
+	else{
+	    norflash_write(480, arr, 10);
+	}
+	Write_Dgusii_Vp(0x84, icl_cmd, 2);
 }

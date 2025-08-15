@@ -80,7 +80,6 @@ void addUserPage(void);
 void editorUserPage(void);
 void deleteUserPage(void);
 void showUserPage(void);
-void returnPage(void);
 void jupmpDele(void);
 void confirmDele(void);
 void backMainPage(void);
@@ -89,5 +88,6 @@ void saveEditorUser(void);
 void releaseUser(void);
 void loginModePage(void);
 void setPwdShow(void);
+void saveLoginInfo(void);
 
 #endif

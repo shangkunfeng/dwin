@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   FUNC_HANDLER                                                          08/13/2025 16:56:20 PAGE 1   
+C51 COMPILER V9.54   FUNC_HANDLER                                                          08/15/2025 16:32:45 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE FUNC_HANDLER
@@ -62,7 +62,7 @@ line level    source
   52          void myfun1(void)
   53          {
   54   1        if(Flag_1s == 1)
-C51 COMPILER V9.54   FUNC_HANDLER                                                          08/13/2025 16:56:20 PAGE 2   
+C51 COMPILER V9.54   FUNC_HANDLER                                                          08/15/2025 16:32:45 PAGE 2   
 
   55   1        {
   56   2      
@@ -126,7 +126,7 @@ MODULE INFORMATION:   STATIC OVERLAYABLE
    EDATA SIZE       =   ----    ----
    HDATA SIZE       =   ----    ----
    XDATA CONST SIZE =   ----    ----
-C51 COMPILER V9.54   FUNC_HANDLER                                                          08/13/2025 16:56:20 PAGE 3   
+C51 COMPILER V9.54   FUNC_HANDLER                                                          08/15/2025 16:32:45 PAGE 3   
 
    FAR CONST SIZE   =   ----    ----
 END OF MODULE INFORMATION.
