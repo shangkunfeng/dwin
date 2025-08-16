@@ -1,0 +1,293 @@
+C51 COMPILER V9.55   BTN                                                                   03/26/2021 18:00:18 PAGE 1   
+
+
+C51 COMPILER V9.55, COMPILATION OF MODULE BTN
+OBJECT MODULE PLACED IN .\obj\btn.obj
+COMPILER INVOKED BY: d:\Keil_v5\C51\BIN\C51.EXE btn.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51) DEBUG PRINT(.
+                    -\Listings\btn.lst) OBJECT(.\obj\btn.obj)
+
+line level    source
+
+   1          #include "btn.h"
+*** ERROR C129 IN LINE 17 OF sakura.h: missing ';' before 'btn_sign_tick'
+   2          
+   3          #define BTN 0x1000
+   4          #define PIC 0x0014
+   5          
+   6          #define password_init 1168
+   7          
+   8          xdata u16 btn=0;
+   9          xdata u16 data_num=0;
+  10          xdata u16 pic_num=0;
+  11          xdata u8  pic_num_sign=0;
+  12          
+  13          //发送数据存储数组
+  14          xdata u8  buf_send[8]={0x5A,0xA5,0x05,0x83,0x00,0x00,0x00,0x00};
+  15          
+  16          xdata u16 baud_addr=0;
+  17          xdata u16 baud_num=0;
+  18          
+  19          xdata u16 password_data=0;
+  20          xdata u16 password_low_num=0;
+  21          xdata u16 password_low_data1=0;
+  22          xdata u16 password_low_data2=0;
+  23          xdata u16 password_high_num=0;
+  24          xdata u16 password_high_data1=0;
+  25          xdata u16 password_high_data2=0;
+  26          xdata u16 password_mode=0;
+  27          
+  28          xdata u16 num_data_0x3209=0;
+  29          xdata u16 num_data_0x3209_old=0;
+  30          xdata u16 iiii=0;//计数器
+  31          
+  32          void init_data()//初始化dgus地址值
+  33          {
+  34                  u16 num_0x5AA5_data=0;
+  35                  u8  baud_type[12]={0x4d,0x6f,0x64,0x62,0x75,0x73,0x20,0x52,0x54,0x55,0xff,0xff};
+  36                  
+  37                  c_0x1000();
+  38                  //读取之前保存的密码
+  39                  flash_to_dgusii(0x0000,0x0002,0x5020,4);//读取密码,4字
+  40                  read_dgusii_vp(0x5020,(u8*)&num_0x5AA5_data,1);
+  41                  if(num_0x5AA5_data==num_0x5AA5)
+  42                  {
+  43                          read_dgusii_vp(0x5021,(u8*)&password_low_num,1);
+  44                          read_dgusii_vp(0x5022,(u8*)&password_high_num,1);
+  45                  }
+  46                  else
+  47                  {
+  48                          password_low_num=1111;
+  49                          password_high_num=1111;
+  50                  }
+  51                  
+  52                  write_dgusii_vp(0x5005,baud_type,6);
+  53                  
+C51 COMPILER V9.55   BTN                                                                   03/26/2021 18:00:18 PAGE 2   
+
+  54          }
+  55          
+  56          
+  57          //void send_data(u8 num_byte)//发送数据
+  58          //{
+  59          //}
+  60          
+  61          
+  62          
+  63          
+  64          
+  65          
+  66          
+  67          /*****************************************************************************
+  68          主流程*/
+  69          void btnProc(void)
+  70          {
+  71                  if(read_btn_on()==0x5A02)//按下弹起时
+  72                  {
+  73                          btn_init();
+  74                          read_dgusii_vp(BTN,(u8*)&btn,1);
+  75                          switch(btn)
+  76                          {
+  77                                  case 0x0606://恢复显示值为设置值，返回
+  78                                  {
+  79                                          read_dgusii_vp(0x3009,(u8*)&baud_addr,1);
+  80                                          read_dgusii_vp(0x301B,(u8*)&baud_num,1);
+  81          //                              read_dgusii_vp(0x301C,baud_type,8);
+  82                                          write_dgusii_vp(0x2009,(u8*)&baud_addr,1);
+  83                                          write_dgusii_vp(0x201B,(u8*)&baud_num,1);
+  84          //                              write_dgusii_vp(0x201C,baud_type,8);
+  85                                          c_0x1000();
+  86                                  }break;
+  87                                  case 0x0600://基础设置
+  88                                  {
+  89                                          password_mode=0;
+  90                                          pic_set(10);//跳转密码输入界面
+  91                                          write_btn(360,525,4);//触摸屏模拟操作（会触发蜂鸣器）（x,y）坐标，type模式（1按下2松开3持续按压4点击）
+  92                                          c_0x1000();
+  93                                  }break;
+  94                                  case 0x0601://高级设置
+  95                                  {
+  96                                          password_mode=1;
+  97                                          pic_set(10);//跳转密码输入界面
+  98                                          write_btn(360,525,4);//模拟触控调出输入界面
+  99                                          c_0x1000();
+ 100                                  }break;
+ 101                                  case 0x0602://通讯设置
+ 102                                  {
+ 103                                          password_mode=2;
+ 104                                          pic_set(10);//跳转密码输入界面
+ 105                                          write_btn(360,525,4);//模拟触控调出输入界面
+ 106                                          c_0x1000();
+ 107                                  }break;
+ 108                                  case 0x0603://确认密码输入
+ 109                                  {
+ 110                                          read_dgusii_vp(0x5000,(u8*)&password_data,1);
+ 111                                          switch(password_mode)
+ 112                                          {
+ 113                                                  case 0://基础设置
+ 114                                                  {
+ 115                                                          if(password_data==password_low_num||password_data==password_init)
+C51 COMPILER V9.55   BTN                                                                   03/26/2021 18:00:18 PAGE 3   
+
+ 116                                                          {
+ 117                                                                  pic_set(13);
+ 118                                                                  write_dgusii_vp(0x5000,(u8*)&num0,1);//清空密码显示
+ 119                                                          }
+ 120                                                  }break;
+ 121                                                  case 1://高级设置
+ 122                                                  {
+ 123                                                          if(password_data==password_high_num||password_data==password_init)
+ 124                                                          {
+ 125                                                                  pic_set(17);
+ 126                                                                  write_dgusii_vp(0x5000,(u8*)&num0,1);//清空密码显示
+ 127                                                          }
+ 128                                                  }break;
+ 129                                                  case 2://通讯设置
+ 130                                                  {
+ 131                                                          if(password_data==password_low_num||password_data==password_init)
+ 132                                                          {
+ 133                                                                  pic_set(25);
+ 134                                                                  write_dgusii_vp(0x5000,(u8*)&num0,1);//清空密码显示
+ 135                                                          }
+ 136                                                  }break;
+ 137                                          }
+ 138                                          c_0x1000();
+ 139                                  }break;
+ 140                                  case 0x0604://取消密码输入确认
+ 141                                  {
+ 142                                          write_dgusii_vp(0x5000,(u8*)&num0,1);//清空密码显示
+ 143                                          c_0x1000();
+ 144                                  }break;
+ 145                                  case 0x0607://确认密码
+ 146                                  {
+ 147                                          read_dgusii_vp(0x5001,(u8*)&password_low_data1,1);
+ 148                                          read_dgusii_vp(0x5002,(u8*)&password_low_data2,1);
+ 149                                          read_dgusii_vp(0x5003,(u8*)&password_high_data1,1);
+ 150                                          read_dgusii_vp(0x5004,(u8*)&password_high_data2,1);
+ 151                                          if(password_low_data1==password_low_num||password_low_data1==password_init||(password_low_data1==0&&pa
+             -ssword_low_data2==0))
+ 152                                          {
+ 153                                                  if(password_high_data1==password_high_num||password_high_data1==password_init||(password_high_data1==
+             -0&&password_high_data2==0))
+ 154                                                  {
+ 155                                                          if(!(password_low_num!=0&&password_low_data1==0))
+ 156                                                          {
+ 157                                                                  password_low_num=password_low_data2;
+ 158                                                          }
+ 159                                                          if(!(password_high_num!=0&&password_high_data1==0))
+ 160                                                          {
+ 161                                                                  password_high_num=password_high_data2;
+ 162                                                          }
+ 163                                                          write_dgusii_vp(0x5020,(u8*)&num_0x5AA5,1);//密码掉电不丢失
+ 164                                                          write_dgusii_vp(0x5021,(u8*)&password_low_num,1);
+ 165                                                          write_dgusii_vp(0x5022,(u8*)&password_high_num,1);
+ 166                                                          write_dgusii_vp(0x5023,(u8*)&num_0x5AA5,1);
+ 167                                                          dgusii_to_flash(0x0000,0x0002,0x5020,4);//写入密码,4字
+ 168                                                          pic_set(8);//返回参数设置选择界面
+ 169                                                          write_dgusii_vp(0x5001,(u8*)&num0,1);//清空密码显示
+ 170                                                          write_dgusii_vp(0x5002,(u8*)&num0,1);//清空密码显示
+ 171                                                          write_dgusii_vp(0x5003,(u8*)&num0,1);//清空密码显示
+ 172                                                          write_dgusii_vp(0x5004,(u8*)&num0,1);//清空密码显示
+ 173                                                  }
+ 174                                          }
+ 175                                          c_0x1000();
+C51 COMPILER V9.55   BTN                                                                   03/26/2021 18:00:18 PAGE 4   
+
+ 176                                  }break;
+ 177                                  case 0x0608://取消密码修改
+ 178                                  {
+ 179                                          write_dgusii_vp(0x5001,(u8*)&num0,1);//清空密码显示
+ 180                                          write_dgusii_vp(0x5002,(u8*)&num0,1);//清空密码显示
+ 181                                          write_dgusii_vp(0x5003,(u8*)&num0,1);//清空密码显示
+ 182                                          write_dgusii_vp(0x5004,(u8*)&num0,1);//清空密码显示
+ 183                                          c_0x1000();
+ 184                                  }break;
+ 185                                  case 0x0900://切换到风速控制界面
+ 186                                  {
+ 187                                          read_dgusii_vp(0x3209,(u8*)&num_data_0x3209,1);
+ 188                                          num_data_0x3209_old=num_data_0x3209;
+ 189                                          switch(num_data_0x3209)
+ 190                                          {
+ 191                                                  case 0:
+ 192                                                  {
+ 193                                                          pic_set(51);
+ 194                                                  }break;
+ 195                                                  case 1:
+ 196                                                  {
+ 197                                                          pic_set(50);
+ 198                                                  }break;
+ 199                                                  default:
+ 200                                                  {
+ 201                                                          pic_set(2);
+ 202                                                  }break;
+ 203                                          }
+ 204                                          c_0x1000();
+ 205                                  }break;
+ 206                          }
+ 207                  }
+ 208                          if(iiii>10)//平均几个周期运行一次程序
+ 209                          {
+ 210                                  pic_num=read_pic();
+ 211                                  if(pic_num==2||pic_num==50||pic_num==51)
+ 212                                  {
+ 213                                          read_dgusii_vp(0x3209,(u8*)&num_data_0x3209,1);
+ 214                                          if(num_data_0x3209!=num_data_0x3209_old)
+ 215                                          {
+ 216                                                  num_data_0x3209_old=num_data_0x3209;
+ 217                                                  switch(num_data_0x3209)
+ 218                                                  {
+ 219                                                          case 0:
+ 220                                                          {
+ 221                                                                  pic_set(51);
+ 222                                                          }break;
+ 223                                                          case 1:
+ 224                                                          {
+ 225                                                                  pic_set(50);
+ 226                                                          }break;
+ 227                                                          default:
+ 228                                                          {
+ 229                                                                  pic_set(2);
+ 230                                                          }break;
+ 231                                                  }
+ 232                                          }
+ 233                                  }
+ 234                                  iiii=0;
+ 235                          }
+ 236                          else
+ 237                          {
+C51 COMPILER V9.55   BTN                                                                   03/26/2021 18:00:18 PAGE 5   
+
+ 238                                  iiii++;
+ 239                          }
+ 240                          
+ 241                          
+ 242                          
+ 243                          
+ 244          //              read_dgusii_vp(PIC,(u8*)&pic_num,1);
+ 245          //              switch(pic_num)//1
+ 246          //              {
+ 247          //                      case 10:{}break;//10页面之外清除10页面密码
+ 248          //                      default:
+ 249          //                      {
+ 250          //                              write_dgusii_vp(0x221B,(u8*)&num0,1);
+ 251          //                              write_dgusii_vp(0x221C,(u8*)&num0,1);
+ 252          //                      }break;
+ 253          //              }
+ 254          //              switch(pic_num)//2
+ 255          //              {
+ 256          //                      case 21:{}break;//21页面之外清除21页面密码
+ 257          //                      default:
+ 258          //                      {
+ 259          //                              write_dgusii_vp(0x221D,(u8*)&num0,1);
+ 260          //                              write_dgusii_vp(0x221E,(u8*)&num0,1);
+ 261          //                              write_dgusii_vp(0x221F,(u8*)&num0,1);
+ 262          //                              write_dgusii_vp(0x2220,(u8*)&num0,1);
+ 263          //                              write_dgusii_vp(0x2221,(u8*)&num0,1);
+ 264          //                              write_dgusii_vp(0x2222,(u8*)&num0,1);
+ 265          //                              write_dgusii_vp(0x2223,(u8*)&num0,1);
+ 266          //                              write_dgusii_vp(0x2224,(u8*)&num0,1);
+ 267          //                      }break;
+ 268          //              }
+ 269          
+ 270          }
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  1 ERROR(S)

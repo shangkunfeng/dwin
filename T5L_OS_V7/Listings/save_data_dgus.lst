@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   SAVE_DATA_DGUS                                                        08/15/2025 16:32:45 PAGE 1   
+C51 COMPILER V9.54   SAVE_DATA_DGUS                                                        08/16/2025 15:32:36 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE SAVE_DATA_DGUS
@@ -62,7 +62,7 @@ line level    source
   51   1            u16 i=0,Va2=0;         
   52   1          for(i=0;i<SAVE_NUMBER;i++)
   53   1          {
-C51 COMPILER V9.54   SAVE_DATA_DGUS                                                        08/15/2025 16:32:45 PAGE 2   
+C51 COMPILER V9.54   SAVE_DATA_DGUS                                                        08/16/2025 15:32:36 PAGE 2   
 
   54   2            Va2= Read_Dgus(Power_Down_Save_Address[i]);//获取需要掉电保存得地址的值
   55   2            if(Power_Down_Save_Data[i]!=Va2)          //掉电保存地址的值与原来值对比数值变化保存

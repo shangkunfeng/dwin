@@ -1,0 +1,65 @@
+*** Note: Rebuilding project, since 'Options->Output->Create Batch File' is selected.
+Rebuild target 'Target 1'
+assembling STARTUP_M5.A51...
+compiling main.c...
+compiling sys.c...
+sys.c(158): warning C206: 'btn_click_tick': missing function-prototype
+compiling uart.c...
+compiling Led.c...
+compiling i2c.c...
+compiling save_data_dgus.c...
+compiling func_handler.c...
+compiling login.c...
+linking...
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _DELAY_MS/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _DELAY_US/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _HDMAC/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _HDDIV/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _PAGE_CHANGE/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    _SYS_WRITE_VP/SYS
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    MYINIT/FUNC_HANDLER
+
+*** WARNING L57: UNCALLED FUNCTION, IGNORED FOR OVERLAY PROCESS
+    NAME:    MYFUN1/FUNC_HANDLER
+
+*** WARNING L25: DATA TYPES DIFFERENT
+    SYMBOL:  btn_click_tick
+    MODULE:  .\obj\sys.obj (SYS)
+   DEFINED:  .\obj\func_handler.obj (FUNC_HANDLER)
+
+Program Size: data=47.4 xdata=10804 const=9 code=16234
+creating hex file from ".\obj\T5L51"...
+User command #1: .\1.bat
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7>cd obj 
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7\obj>srec_cat.exe T5L51.hex -Intel -o T5L51.bin -Binary  
+'srec_cat.exe' 不是内部或外部命令，也不是可运行的程序
+或批处理文件。
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7\obj>echo.
+
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7\obj>copy "T5L51.bin" E:\DWIN_SET 
+系统找不到指定的文件。
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7\obj>copy "T5L51.bin" ..\ 
+系统找不到指定的文件。
+
+c:\Users\Administrator\Desktop\C51V21\C51V2\T5L_OS_V7\obj>//copy "T5L51.bin" ..\..\DWIN_SET 
+文件名、目录名或卷标语法不正确。
+".\obj\T5L51" - 0 Error(s), 10 Warning(s).
+Build Time Elapsed:  00:00:01

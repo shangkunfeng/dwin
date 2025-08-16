@@ -1,4 +1,4 @@
-A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/15/2025 16:32:44 PAGE     1
+A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/16/2025 15:32:35 PAGE     1
 
 
 MACRO ASSEMBLER A51 V8.02c
@@ -65,7 +65,7 @@ LOC  OBJ            LINE     SOURCE
                       55     ;
                       56     ; <h> Stack Space for reentrant functions in the SMALL model.
                       57     ;  <q> IBPSTACK: Enable SMALL model reentrant stack
-A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/15/2025 16:32:44 PAGE     2
+A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/16/2025 15:32:35 PAGE     2
 
                       58     ;     <i> Stack space for reentrant functions in the SMALL model.
   0000                59     IBPSTACK        EQU     0       ; set to 1 if small reentrant is used.
@@ -133,7 +133,7 @@ LOC  OBJ            LINE     SOURCE
                      121     
                      122     
                      123     ?C_C51STARTUP   SEGMENT   CODE
-A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/15/2025 16:32:44 PAGE     3
+A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/16/2025 15:32:35 PAGE     3
 
                      124     ?STACK          SEGMENT   IDATA
                      125     
@@ -201,7 +201,7 @@ LOC  OBJ            LINE     SOURCE
                              ENDIF
                      186     
                      187     IF PPAGEENABLE <> 0
-A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/15/2025 16:32:44 PAGE     4
+A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/16/2025 15:32:35 PAGE     4
 
                                              MOV     PPAGE_SFR,#PPAGE
                              ENDIF
@@ -247,7 +247,7 @@ LOC  OBJ            LINE     SOURCE
 001E 020000   F      229                     LJMP    ?C_START
                      230     
                      231                     END
-A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/15/2025 16:32:44 PAGE     5
+A51 MACRO ASSEMBLER  STARTUP_M5                                                           08/16/2025 15:32:35 PAGE     5
 
 SYMBOL TABLE LISTING
 ------ ----- -------

@@ -29,7 +29,7 @@
 #define Dgus_Send_Page_Time_Set 0x7000
 u16 Send_Page_Time_Count = 0, Pop_Time_Count = 0xFFFF;
 
-extern void (*(funcPtr[19]))();
+extern void (*(funcPtr[17]))();
 int i = 0;
 xdata u16 btnValue;
 volatile SHAREDMEMORY_t xdata shared_memory _at_ 0x4000;

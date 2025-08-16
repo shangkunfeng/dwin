@@ -23,7 +23,7 @@ typedef struct{
 	char presentAuthority[8];
 }NOW_USER_t;
 
-extern void (*(funcPtr[19]))(); //函数指针数组
+extern void (*(funcPtr[17]))(); //函数指针数组
 
 void funcInit(void);
 
@@ -88,6 +88,5 @@ void saveEditorUser(void);
 void releaseUser(void);
 void loginModePage(void);
 void setPwdShow(void);
-void saveLoginInfo(void);
 
 #endif

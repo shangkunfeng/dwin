@@ -1,0 +1,1 @@
+"app\login.c" LARGE OMF2 OPTIMIZE (3,SPEED) BROWSE INCDIR(..\T5L51;.\app;.\app) DEBUG PRINT(.\Listings\login.lst) TABS (2) OBJECT(.\obj\login.obj)

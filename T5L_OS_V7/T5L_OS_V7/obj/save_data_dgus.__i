@@ -1,0 +1,1 @@
+"app\save_data_dgus.c" LARGE OMF2 OPTIMIZE (3,SPEED) BROWSE INCDIR(..\T5L51;.\app;.\app) DEBUG PRINT(.\Listings\save_data_dgus.lst) TABS (2) OBJECT(.\obj\save_data_dgus.obj)

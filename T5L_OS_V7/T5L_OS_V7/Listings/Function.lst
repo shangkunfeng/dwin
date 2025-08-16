@@ -1,0 +1,246 @@
+C51 COMPILER V9.56.0.0   FUNCTION                                                          02/18/2022 10:55:23 PAGE 1   
+
+
+C51 COMPILER V9.56.0.0, COMPILATION OF MODULE FUNCTION
+OBJECT MODULE PLACED IN .\obj\Function.obj
+COMPILER INVOKED BY: C:\Keil_v5\C51\BIN\C51.EXE Function.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51) DEBUG PR
+                    -INT(.\Listings\Function.lst) TABS(2) OBJECT(.\obj\Function.obj)
+
+line level    source
+
+   1          /*
+   2                            版权所有 (C), 2020, 北京迪文科技有限公司
+   3          
+   4           ******************************************************************************
+   5            作    者   : Cui           
+   6            生成日期   : 2021年10月14日
+   7            功能描述   : 
+   8            联系方式   ：18202831680
+   9          ******************************************************************************/
+  10          #include  "Function_H.h"
+  11          u8     Flaga=0;
+  12          //bit Compare_Dgus(u16 addr1,u16 addr2,u8 len)//比较两个Dgus变量的值，相等返回1
+  13          //{
+  14          //      u16  temp1=0,temp2=0;
+  15          //      u8   i=0,j=0;
+  16          //      for(i=0;i<len;i++) 
+  17          //      {
+  18          //         temp1=Read_Dgus(addr1+i);      //临时1 
+  19          //         temp2=Read_Dgus(addr2+i);      //临时2
+  20          //         if(temp1==temp2) j++;          //比较
+  21          //      }       
+  22          //      if(j==len)                  //获取字符串长度
+  23          //         return  1;             //返回 1
+  24          //      else
+  25          //         return  0;             //返回 0
+  26          //}
+  27          // ======================================
+  28          void  Norflash_Read(u16 lib_addr,u16 Dgus_addr,u16 len)//所有参数需是偶数
+  29          {
+  30   1            Write_Dgus(0x000b,len);
+  31   1            Write_Dgus(0x000a,Dgus_addr);
+  32   1            Write_Dgus(0x0009,lib_addr);
+  33   1            Write_Dgus(0x0008,0x5A00);//Norflash 0号区域
+  34   1            while(Read_Dgus(0X0008)&0xFF00);    
+  35   1      }
+  36          // ======================================
+  37          void  Norflash_Write(u16 lib_addr,u16 Dgus_addr,u16 len)//所有参数需是偶数
+  38          {
+  39   1            Write_Dgus(0x000b,len);
+  40   1            Write_Dgus(0x000a,Dgus_addr);
+  41   1            Write_Dgus(0x0009,lib_addr);
+  42   1            Write_Dgus(0x0008,0xA500);//Norflash 0号区域
+  43   1            while(Read_Dgus(0X0008)&0xFF00);    
+  44   1      }
+  45          // ======================================
+  46          //void  Norflash_Read_2(u16 lib_addr,u16 Dgus_addr,u16 len)//所有参数需是偶数,
+  47          //{
+  48          //      Write_Dgus(0x000b,len);
+  49          //      Write_Dgus(0x000a,Dgus_addr);
+  50          //      Write_Dgus(0x0009,lib_addr);
+  51          //      Write_Dgus(0x0008,0x5A02);//Norflash 2号区域
+  52          //      while(Read_Dgus(0X0008)&0xFF00);    
+  53          //}
+  54          //// ======================================
+C51 COMPILER V9.56.0.0   FUNCTION                                                          02/18/2022 10:55:23 PAGE 2   
+
+  55          //void  Norflash_Write_2(u16 lib_addr,u16 Dgus_addr,u16 len)//所有参数需是偶数
+  56          //{
+  57          //      Write_Dgus(0x000b,len);
+  58          //      Write_Dgus(0x000a,Dgus_addr);
+  59          //      Write_Dgus(0x0009,lib_addr);
+  60          //      Write_Dgus(0x0008,0xA502);//Norflash 2号区域
+  61          //      while(Read_Dgus(0X0008)&0xFF00);    
+  62          //}
+  63          // ======================================
+  64          void Function_Init()   
+  65          {    
+  66   1      
+  67   1      //      if(Read_Dgus(Start_ADD+10)==0x5AA5)
+  68   1      //      { 
+  69   1      ////            Norflash_Read(Start_ADD+18,Start_ADD+18,2);
+  70   1      //            Norflash_Read(0x1200,0x1200,2);
+  71   1      //            Norflash_Read(0x1204,0x1204,12); //密码初始化 
+  72   1      //      }
+  73   1      //      else
+  74   1      //      {
+  75   1      ////           Norflash_Write(Start_ADD+18,Start_ADD+18,2);
+  76   1      //           Write_Dgus(Start_ADD+10,0x5AA5);
+  77   1      //           Write_Dgus(0x1200,5);          
+  78   1      //           Norflash_Write(0x1200,0x1200,2);
+  79   1      //           Norflash_Write(0x1204,0x1204,12);//密码初始化 
+  80   1      //           Norflash_Write(Start_ADD+10,Start_ADD+10,2);
+  81   1      //       }
+  82   1      ////      Write_Dgus(Start_ADD+17,1);
+  83   1      //      //=====================屏保初始化   
+  84   1      //      number_one=Read_Dgus(0x1200)*60;  
+  85   1      //      Write_Dgus(0x1201,1); 
+  86   1      /******************************************************************************/       
+  87   1      }
+  88          /******************************************************************************/
+  89          void  Data_Send_Light()
+  90          {
+  91   1            u16  V1=Read_Dgus(0X3040);  
+  92   1                    u8 i=0;
+  93   1                 u8 Val[]={0X5A,0XA5,0X06,0X83,0X30,0X40,0X01,0X00,0X00};      //5A A5 06 83 ADDR 01 XX XX 
+  94   1                 Val[7]=(u8)(V1>>8); Val[8]=(u8)(V1);
+  95   1                 for(i=0;i<9;i++)Uart2_Tx_write2buff(Val[i]);
+  96   1      
+  97   1      
+  98   1      }
+  99          /******************************************************************************/
+ 100          void  Function_Screen_Protection()  //屏保程序
+ 101          {
+ 102   1            
+ 103   1            u16    V2=Read_Dgus(0x1201);         //
+ 104   1             if(V2)
+ 105   1             {
+ 106   2                  if(number_one)
+ 107   2                  {
+ 108   3                     if(T_NUMBER==0)
+ 109   3                     {                  
+ 110   4                        number_one--;
+ 111   4                        T_NUMBER=1000;//                定时器2延时1S                  
+ 112   4                     }
+ 113   3                  }
+ 114   2                  else
+ 115   2                  {
+ 116   3                      Write_Dgus(0x0085,1);
+C51 COMPILER V9.56.0.0   FUNCTION                                                          02/18/2022 10:55:23 PAGE 3   
+
+ 117   3                      if(Read_Dgus(0x131C)&0x4)  {Write_Dgus(0x0084,0x5a01);Write_Dgus(0x1303,1);}  //切页
+ 118   3                      if(Read_Dgus(0x131C)&0x10)  Write_Dgus(0x0082,0x1000);    //息屏
+ 119   3                      if(Read_Dgus(0x131C)&0x8)  {Write_Dgus(0x3040,20);Data_Send_Light();}        //熄灯
+ 120   3                      Write_Dgus(0x1201,0);               
+ 121   3                  }
+ 122   2              }
+ 123   1      
+ 124   1              if(Read_Dgus(0x0016)&0xFF00)
+ 125   1              {
+ 126   2                  number_one=300;         
+ 127   2                  Write_Dgus(0x1201,1);
+ 128   2                  if(Read_Dgus(0x131C)&0x10)   Write_Dgus(0x0082,0x6400);        //亮屏
+ 129   2                  if(Read_Dgus(0x131C)&0x8)   {Write_Dgus(0x3040,19); T_NUMBER_1=1000;Flaga=1;}           //亮灯
+ 130   2                  Write_Dgus(0x0016,0);
+ 131   2                  T_NUMBER=1000;
+ 132   2              }
+ 133   1              if(T_NUMBER_1==0&&Flaga==1)//延迟1秒发亮灯指令
+ 134   1              {
+ 135   2                  Data_Send_Light();
+ 136   2                  Flaga=0;
+ 137   2              }
+ 138   1      //        if(Read_Dgus(0x1202))
+ 139   1      //        {
+ 140   1      //            Norflash_Write(0x1200,0x1200,2);
+ 141   1      //            Write_Dgus(0x1202,0); 
+ 142   1      //        }
+ 143   1      }
+ 144          /****************************************************************************/
+ 145          void  Pass_WD1()
+ 146          {     
+ 147   1            u16  Va1=Read_Dgus(0x1322);   //密码输入1
+ 148   1            u16  Va2=Read_Dgus(0x1323);   //密码输入2
+ 149   1            if((Va1>0)||(Va2>0))
+ 150   1            {
+ 151   2        
+ 152   2                  u16  Page=26;
+ 153   2                  if((Va1==0x0004)&&(Va2==0x50CC))  Page=20;   // 初始密码
+ 154   2                  Write_Dgus(0x0085,Page);
+ 155   2                  Write_Dgus(0x0084,0x5a01);
+ 156   2                  Write_Dgus(0x1322,0);
+ 157   2                  Write_Dgus(0x1323,0);
+ 158   2            }
+ 159   1      }
+ 160          // ======================================
+ 161          void  Lock_Light()                   //锁加照明程序
+ 162          {     
+ 163   1            u16  Va1=Read_Dgus(0x1320);   //锁
+ 164   1            u16  Va2=Read_Dgus(0x1321);   //照明
+ 165   1            if(Va1>0)
+ 166   1            {
+ 167   2      
+ 168   2                 if(Read_Dgus(0x1303)==1)
+ 169   2                 {             
+ 170   3                     Write_Dgus(0x1303,0);
+ 171   3                     Write_Dgus(0x0085,0);
+ 172   3                     Write_Dgus(0x0084,0x5a01);
+ 173   3                 }
+ 174   2                 else
+ 175   2                 {             
+ 176   3                     Write_Dgus(0x1303,1);
+ 177   3                     Write_Dgus(0x0085,1);
+ 178   3                     Write_Dgus(0x0084,0x5a01);
+C51 COMPILER V9.56.0.0   FUNCTION                                                          02/18/2022 10:55:23 PAGE 4   
+
+ 179   3                 }
+ 180   2                  Write_Dgus(0x1320,0);
+ 181   2      
+ 182   2            }
+ 183   1              if(Va2>0)
+ 184   1            {
+ 185   2      
+ 186   2                 if(Read_Dgus(0x3040)==19) 
+ 187   2                     Write_Dgus(0x3040,20);
+ 188   2                 else 
+ 189   2                     Write_Dgus(0x3040,19);
+ 190   2                  Data_Send_Light();
+ 191   2                  Write_Dgus(0x1321,0);
+ 192   2            }
+ 193   1      }
+ 194          // ======================================
+ 195          
+ 196          // ======================================
+ 197          
+ 198          
+ 199          
+ 200          
+ 201          //=================================== 
+ 202          void    Function_All()
+ 203          {         
+ 204   1            Pass_WD1();
+ 205   1            Lock_Light();
+ 206   1      
+ 207   1      
+ 208   1      
+ 209   1            Function_Screen_Protection();
+ 210   1      
+ 211   1      }
+ 212          //=================================== 
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    932    ----
+   CONSTANT SIZE    =      9    ----
+   XDATA SIZE       =      1      36
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+   EDATA SIZE       =   ----    ----
+   HDATA SIZE       =   ----    ----
+   XDATA CONST SIZE =   ----    ----
+   FAR CONST SIZE   =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

@@ -1,0 +1,20 @@
+{
+    "files.associations": {
+        "login.h": "c",
+        "uart": "c",
+        "t5los8051.h": "c",
+        "uart.h": "c",
+        "sys.h": "c",
+        "stdio.h": "c",
+        "STDIO.H": "cpp",
+        "stdlib.h": "c",
+        "STDLIB.H": "cpp",
+        "ctype.h": "c",
+        "CTYPE.H": "cpp",
+        "save_data_dgus.h": "c",
+        "string.h": "c",
+        "STRING.H": "cpp",
+        "func_handler.h": "c"
+    },
+    "C_Cpp.errorSquiggles": "disabled"
+}

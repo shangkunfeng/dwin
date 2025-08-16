@@ -3,10 +3,10 @@
         {
             "name": "Target 1",
             "includePath": [
-                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\T5L51",
-                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\T5L_OS_V7\\app",
+                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\dwin-lamp\\T5L51",
+                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\dwin-lamp\\T5L_OS_V7\\app",
                 "D:\\Local\\Keil_v5\\C51\\INC",
-                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\T5L_OS_V7"
+                "c:\\Users\\Administrator\\Desktop\\C51V21\\C51V2\\dwin-lamp\\T5L_OS_V7"
             ],
             "defines": [
                 "__C51__",

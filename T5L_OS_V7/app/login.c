@@ -16,7 +16,7 @@ xdata u8 page_index[4];			    // 翻页操作指针
 
 xdata u8 norflash_cmd[8];
 
-xdata void (*(funcPtr[19]))() = {
+xdata void (*(funcPtr[17]))() = {
 	// 编号01界面对应函数
 	login, 						// 登录界面
 	displayMenu, 				// 主菜单界面
@@ -41,8 +41,6 @@ xdata void (*(funcPtr[19]))() = {
 	prePage,					// 上一页
 	nextPage,					// 下一页
 	pageJmp, 					// 翻页
-	// 编号25界面对应函数
-	saveLoginInfo,				// 保存登录信息
 }; //函数指针数组
 
 void sys_delay_about_ms(u16 ms)
@@ -225,6 +223,8 @@ void writeFlashEdit(u32 addr,u16 len, PAGE_DATA_t dat){
 }
 
 void user_params_load(void){
+	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x00};
+	xdata u8 temp[4];
 	readFlash(0, (u8*)&shared_memory, 16);
 	// 第一次上电创建超级用户
 	if(strcmp(shared_memory.userArr[0].name, "admin")){	// 第一次使用 创建超级用户
@@ -242,9 +242,13 @@ void user_params_load(void){
 		// 记录索引值
 		writeIndexFlash(user_index);
 	}
+
+	readFlash(480, temp, 2);
+	icl_cmd[3] = temp[1];
 	// 初始化norflash 防止读取脏数据污染界面
 	memset(&shared_memory.buff[32], 0xff, 864);
 	norflash_write(0x10, &shared_memory.buff[32], 432);
+	Write_Dgusii_Vp(0x84, icl_cmd, 2);
 }
 void login(void){
 	xdata u8 icl_cmd[4] = {0x5A,0x01,0x00,0x01};
@@ -686,23 +690,4 @@ bit searchUser(PAGE_DATA_t* dat){
 		}
 	}
 	return 0;
-}
-
-void saveLoginInfo(void){
-	xdata u16 value = 0x0000;
-	xdata u8 arr[20] = {
-		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 
-		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
-	};
-	xdata u8 icl_cmd[] = {0x5A, 0x01, 0x00, 0x01};
-	xdata u8 temp[4];
-	Write_Dgusii_Vp(0xf080, (u8*)&value, 2); 
-	Read_Dgusii_Vp(0xf040, temp, 2);
-	if(temp[0]){
-		norflash_write(480, (u8*)&now_dat, 10);
-	}
-	else{
-	    norflash_write(480, arr, 10);
-	}
-	Write_Dgusii_Vp(0x84, icl_cmd, 2);
 }

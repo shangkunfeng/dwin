@@ -1,0 +1,715 @@
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE SYS
+OBJECT MODULE PLACED IN .\obj\sys.obj
+COMPILER INVOKED BY: D:\Local\Keil_v5\C51\BIN\C51.EXE sys.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51;.\app;.\
+                    -app) DEBUG PRINT(.\Listings\sys.lst) TABS(2) OBJECT(.\obj\sys.obj)
+
+line level    source
+
+   1          /******************************************************************************
+   2          
+   3                            版权所有 (C), 2019, 北京迪文科技有限公司
+   4          
+   5           ******************************************************************************
+   6            文 件 名   : sys.c
+   7            版 本 号   : V2.0
+   8            作    者   : LiuYanZhou
+   9            生成日期   : 2019年7月6日
+  10            功能描述   : 
+  11            修改历史   :
+  12            1.日    期   : 
+  13              作    者   : 
+  14              修改内容   : 
+  15          ******************************************************************************/
+  16          
+  17          #include "sys.h"
+  18          #include "Uart.h"
+  19          #include  "Function_H.h"
+  20          #include  "i2c.h"
+  21          static u16 data SysTick=0;
+  22          
+  23          u16  xdata  T_number_arr[TIMER_NUMBER]={0};
+  24          u16  xdata  T_NUMBER=0;
+  25          u16  xdata  T_NUMBER_1=0;
+  26          u16  xdata  number_one=0;
+  27          /*****************************************************************************
+  28            函 数 名  : void INIT_CPU(void)
+  29            功能描述  : CPU初始化函数
+  30                        根据实际使用外设修改或单独配置
+  31            输入参数  : 
+  32            输出参数  : 
+  33            修改历史  :
+  34            1.日    期   : 2019年4月1日
+  35              作    者   : LiuYanZhou
+  36              修改内容   : 创建
+  37          *****************************************************************************/ 
+  38          void INIT_CPU(){  
+  39   1        
+  40   1        IEN0 = 0x00;      //关闭所有中断
+  41   1        IEN1 = 0x00;
+  42   1        IEN2 = 0x00;
+  43   1        IP0 = 0x00;       //中断优先级用默认值
+  44   1        IP1 = 0x00;
+  45   1        
+  46   1        P0 = 0x00;        //IO配置，输出关闭，是不是输出取决于P0MDOUT   
+  47   1        P1 = 0x00;
+  48   1        P2 = 0x00;
+  49   1        P3 = 0x00;
+  50   1        
+  51   1        TMOD = 0x11;      //T0 T1 16bit定时器
+  52   1        TCON = 0x05;      //EX0 EX1是下跳沿中断
+  53   1      }
+  54          
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 2   
+
+  55          /*****************************************************************************
+  56           函 数 名  : void PORT_Init(void)
+  57           功能描述  : 端口初始化函数
+  58           输入参数  :  
+  59           输出参数  : 
+  60           修改历史  :
+  61            1.日    期   : 2019年4月1日
+  62              作    者   : LiuYanZhou
+  63              修改内容   : 创建
+  64          *****************************************************************************/ 
+  65          void PORT_Init(void){
+  66   1        MUX_SEL = 0x00; //不引出uart2 不引出 uart3 为IO口
+  67   1        PORTDRV = 0x01;   //IO驱动强度 +/-8mA
+  68   1        P0MDOUT = 0x73;   //P0 0111 0000   P0^4 强推  P0^5 强推   P0^6 强推    为IO口输出模式P0^0和P0^1为485方向控
+             -制
+  69   1        P1MDOUT = 0x00;   //P1 0000 0000
+  70   1        P2MDOUT = 0x00;   //P2 0000 0000
+  71   1        P3MDOUT = 0x0d;   //P3 0000 1111
+  72   1      }
+  73          
+  74          /*****************************************************************************
+  75           函 数 名  : void T0_Init(void)
+  76           功能描述  : 定时器0初始化  定时间隔1ms
+  77           输入参数  :   
+  78           输出参数  : 
+  79           修改历史  :
+  80            1.日    期   : 2019年7月6日
+  81              作    者   : LiuYanZhou
+  82              修改内容   : 创建
+  83          *****************************************************************************/
+  84          void T0_Init(void){
+  85   1        TMOD |= 0x01;
+  86   1        TH0 = T1MS>>8;        //1ms定时器
+  87   1        TL0 = T1MS;
+  88   1        ET0 = 1;              //开启定时器0中断
+  89   1        TR0 = 1;              //开启定时器
+  90   1        EA = 1;               //开总中断
+  91   1      }
+  92          
+  93          #if 0
+              /*****************************************************************************
+               函 数 名  : void T1_Init(void)
+               功能描述  : 定时器1初始化  定时间隔1ms
+               输入参数  :   
+               输出参数  : 
+               修改历史  :
+                1.日    期   : 2019年7月6日
+                  作    者   : LiuYanZhou
+                  修改内容   : 创建
+              *****************************************************************************/
+              void T1_Init(void){
+                TMOD |= 0x10;
+                TH1 = 0;              //1ms定时器
+                TL1 = 0;
+                ET1 = 1;              //开启定时器0中断
+                TR1 = 1;              //开启定时器
+                EA = 1;               //开总中断
+              }
+              #endif
+ 113          
+ 114          /*****************************************************************************
+ 115           函 数 名  : void T2_Init(void)
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 3   
+
+ 116           功能描述  : 定时器2初始化  定时间隔1ms
+ 117           输入参数  :   
+ 118           输出参数  : 
+ 119           修改历史  :
+ 120            1.日    期   : 2019年7月6日
+ 121              作    者   : LiuYanZhou
+ 122              修改内容   : 创建
+ 123          *****************************************************************************/
+ 124          void T2_Init(void){
+ 125   1        T2CON = 0x70;
+ 126   1        TH2 = 0x00;
+ 127   1        TL2 = 0x00;
+ 128   1        TRL2H = 0xBC;     //1ms的定时器
+ 129   1        TRL2L = 0xCD;
+ 130   1        ET2 = 1;          //开启定时器
+ 131   1        TR2 = 1;
+ 132   1        EA=1;
+ 133   1      }
+ 134          
+ 135          /*****************************************************************************
+ 136           函 数 名  : void T0_ISR_PC(void)    interrupt 1
+ 137           功能描述  : 定时器0处理函数，1毫秒增加
+ 138           输入参数  :   
+ 139           输出参数  : 
+ 140           修改历史  :
+ 141            1.日    期   : 2019年7月6日
+ 142              作    者   : LiuYanZhou
+ 143              修改内容   : 创建
+ 144          *****************************************************************************/
+ 145          void T0_ISR_PC(void)    interrupt 1
+ 146          {
+ 147   1        EA=0; 
+ 148   1        TH0 = T1MS >> 8;
+ 149   1        TL0 = T1MS;
+ 150   1      
+ 151   1        Send_Page_Time_Count++;   //定时发送页面计数
+ 152   1          
+ 153   1        if(Pop_Time_Count && Pop_Time_Count != 0xFFFF){
+ 154   2          Pop_Time_Count--;
+ 155   2        }
+ 156   1        
+ 157   1        //test
+ 158   1        btn_click_tick();
+*** WARNING C206 IN LINE 158 OF sys.c: 'btn_click_tick': missing function-prototype
+ 159   1        EA=1;
+ 160   1      }
+ 161          
+ 162          
+ 163          
+ 164          #if 0
+              /*****************************************************************************
+               函 数 名  : void T1_ISR_PC(void)    interrupt 3
+               功能描述  : 定时器1处理函数，提供RTC计时和处理
+               输入参数  :   
+               输出参数  : 
+               修改历史  :
+                1.日    期   : 2019年7月6日
+                  作    者   : LiuYanZhou
+                  修改内容   : 创建
+              *****************************************************************************/
+              void T1_ISR_PC(void)    interrupt 3
+              {
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 4   
+
+                EA = 0;
+                TH1 = T1MS>>8;
+                TL1 = T1MS;
+                SysTick_RTC++;
+                if(SysTick_RTC == 1000){
+                  real_time.sec++;
+                  if(real_time.sec > 59){
+                    real_time.sec = 0;
+                    real_time.min++;
+                    if(real_time.min > 59){
+                      real_time.min = 0;
+                      real_time.hour++;
+                      if(real_time.hour>23){
+                        real_time.hour = 0;
+                        real_time.day++;
+                        if((real_time.month == 2) && (Is_Leap_Year((u16)real_time.year + 2000))){
+                          if(real_time.day > (mon_table[real_time.month - 1] + 1)){
+                            real_time.day = 1;
+                            real_time.month++;
+                          }
+                        }else{
+                          if(real_time.day > mon_table[real_time.month - 1]){
+                            real_time.day = 1;
+                            real_time.month++;
+                          }
+                        }
+                        if(real_time.month > 12){
+                          real_time.month = 1;
+                          real_time.year++;
+                        }
+                      }
+                    }
+                  }
+                  SysTick_RTC = 0;
+                  Second_Updata_Flag = 1;   
+                }
+                EA = 1;
+              }
+              #endif
+ 216          
+ 217          /*****************************************************************************
+ 218           函 数 名  : void T2_ISR_PC(void)    interrupt 5
+ 219           功能描述  : 定时器2中断处理函数，提供延时函数计数和喂狗
+ 220           输入参数  :   
+ 221           输出参数  : 
+ 222           修改历史  :
+ 223            1.日    期   : 2019年7月6日
+ 224              作    者   : LiuYanZhou
+ 225              修改内容   : 创建
+ 226          *****************************************************************************/
+ 227          void T2_ISR_PC(void)    interrupt 5
+ 228          {
+ 229   1        u8 i=0;
+ 230   1        TF2 = 0;
+ 231   1        if(SysTick) SysTick--;
+ 232   1        if(T_NUMBER)  T_NUMBER--;
+ 233   1        if(T_NUMBER_1)  T_NUMBER_1--;
+ 234   1        for(i=0;i<TIMER_NUMBER;i++)
+ 235   1        {
+ 236   2           if(T_number_arr[i])  T_number_arr[i]--;
+ 237   2        }
+ 238   1        WDT_RST();
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 5   
+
+ 239   1         SysTick_RTC++;
+ 240   1        
+ 241   1      }
+ 242          
+ 243          #if 0
+              /*****************************************************************************
+               函 数 名  : void start_timer(u8 ID, u16 nTime)
+               功能描述  : 启动一个软定时器，
+               输入参数  :   u8 ID         定时器ID
+                             u16 nTime     定时ms数
+              
+                1.日    期   : 2022-06-17
+                  作    者   : cuijia
+                  修改内容   : 创建
+              *****************************************************************************/
+              void start_timer(u8 ID, u16 nTime)
+              {
+                     if(ID<TIMER_NUMBER) T_number_arr[ID]= nTime;   
+              }
+              /*****************************************************************************
+               函 数 名  : u8 get_time_out_flag(u8 ID)
+               功能描述  : 获得定时器是否超时
+               输入参数  :  u8 ID  定时器ID
+               输出参数  :  0  未超时    非0  超时
+               修改历史  :
+                1.日    期   : 2022-06-17
+                  作    者   : cuijia
+                  修改内容   : 创建
+              *****************************************************************************/
+              u8 get_time_out_flag(u8 ID)
+              {
+                 if(T_number_arr[ID]==0)
+                      return 1;
+                 else  
+                      return 0; 
+              }
+              #endif
+ 276          
+ 277          #if 1
+ 278          /*****************************************************************************
+ 279           函 数 名  : void delay_ms(u16 n)
+ 280           功能描述  : 延时函数，使用定时器2硬件延时
+ 281           输入参数  :   
+ 282           输出参数  : 
+ 283           修改历史  :
+ 284            1.日    期   : 2019年7月6日
+ 285              作    者   : LiuYanZhou
+ 286              修改内容   : 创建
+ 287          *****************************************************************************/
+ 288          void delay_ms(u16 n){
+ 289   1        SysTick = n;
+ 290   1        while(SysTick);
+ 291   1      }
+ 292          
+ 293          void delay_us(u16 n){
+ 294   1          int data ui,uj;
+ 295   1          for(ui=0;ui<n;ui++)
+ 296   1              for(uj=0;uj<5;uj++);
+ 297   1      }
+ 298          #endif
+ 299          
+ 300          /*****************************************************************************
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 6   
+
+ 301           函 数 名  :void Read_Dgusii_Vp(unsigned int addr,unsigned char *buf,unsigned int len)
+ 302           功能描述  :读DGUS数据
+ 303           输入参数  :   
+ 304           输出参数  : 
+ 305           修改历史  :
+ 306            1.日    期   : 2019年7月20日
+ 307              作    者   : DWIN
+ 308              修改内容   : LiuYanZhou
+ 309          *****************************************************************************/
+ 310          int Read_Dgusii_Vp(unsigned int addr,unsigned char *buf,unsigned int len){
+ 311   1        unsigned char i;
+ 312   1        u16 timeout = 1000;
+ 313   1        i = (unsigned char)(addr & 0x01);
+ 314   1        addr = addr / 2;
+ 315   1        ADR_H = 0x00;
+ 316   1        ADR_M = (unsigned char)(addr >> 8);
+ 317   1        ADR_L = (unsigned char)(addr);
+ 318   1        ADR_INC = 0x01;
+ 319   1        RAMMODE = 0xAF;
+ 320   1        while(APP_ACK == 0);
+ 321   1        while(len > 0){
+ 322   2          APP_EN = 1;
+ 323   2          while(APP_EN == 1);
+ 324   2          if((i==0)&&(len>0)){
+ 325   3            *buf++ = DATA3;
+ 326   3            *buf++ = DATA2;
+ 327   3            i = 1;
+ 328   3            len--;
+ 329   3          }
+ 330   2          if((i == 1) && (len > 0)){
+ 331   3            *buf++ = DATA1;
+ 332   3            *buf++ = DATA0;
+ 333   3            i = 0;
+ 334   3            len--;
+ 335   3          }
+ 336   2        }
+ 337   1        RAMMODE=0x00;
+ 338   1        return ERROR_OK;
+ 339   1      }
+ 340          
+ 341          
+ 342          
+ 343          /*****************************************************************************
+ 344           函 数 名  :void Write_Dgusii_Vp(unsigned int addr,unsigned char *buf,unsigned int len)
+ 345           功能描述  :写DGUS数据 //写DGUS变量数据 addr=DGUS变量地址  *buf=写入数据指针  len=写入数据字长度
+ 346           输入参数  :   
+ 347           输出参数  : 
+ 348           修改历史  :
+ 349            1.日    期   : 2019年7月20日
+ 350              作    者   : DWIN
+ 351              修改内容   : LiuYanZhou
+ 352          *****************************************************************************/
+ 353          void Write_Dgusii_Vp(unsigned int addr,unsigned char *buf,unsigned int len){
+ 354   1        unsigned char i;
+ 355   1      //  bit EA_Bak;
+ 356   1      //  EA_Bak = EA;
+ 357   1      //  EA = 0;
+ 358   1        i = (unsigned char)(addr & 0x01);
+ 359   1        addr = addr / 2;
+ 360   1        ADR_H = 0x00;
+ 361   1        ADR_M = (unsigned char)(addr >> 8);
+ 362   1        ADR_L = (unsigned char)(addr);
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 7   
+
+ 363   1        ADR_INC = 0x01;
+ 364   1        RAMMODE = 0x8F;
+ 365   1        while(APP_ACK == 0);
+ 366   1        if(i && len > 0){
+ 367   2          RAMMODE = 0x83;
+ 368   2          DATA1 = *buf++;
+ 369   2          DATA0 = *buf++;
+ 370   2          APP_EN = 1;
+ 371   2          while(APP_EN == 1);
+ 372   2          len--;
+ 373   2        }
+ 374   1        RAMMODE = 0x8F;
+ 375   1        while(len >= 2){
+ 376   2          DATA3 =* buf++;
+ 377   2          DATA2 =* buf++;
+ 378   2          DATA1 =* buf++;
+ 379   2          DATA0 =* buf++;
+ 380   2          APP_EN = 1;
+ 381   2          while(APP_EN == 1);
+ 382   2          len = len - 2;
+ 383   2        }
+ 384   1        if(len){
+ 385   2          RAMMODE = 0x8C;
+ 386   2          DATA3 =* buf++;
+ 387   2          DATA2 =* buf++;
+ 388   2          APP_EN = 1;
+ 389   2          while(APP_EN == 1);
+ 390   2        }
+ 391   1        RAMMODE = 0x00;
+ 392   1      //  EA = EA_Bak;
+ 393   1      }
+ 394          void Write_Dgusii_Vp_byChar(unsigned int addr,unsigned char *buf,unsigned int len){
+ 395   1        unsigned char i;
+ 396   1      //  bit EA_Bak;
+ 397   1      //  EA_Bak = EA;
+ 398   1      //  EA = 0;
+ 399   1        i = (unsigned char)(addr & 0x01);
+ 400   1        addr = addr / 2;
+ 401   1        ADR_H = 0x00;
+ 402   1        ADR_M = (unsigned char)(addr >> 8);
+ 403   1        ADR_L = (unsigned char)(addr);
+ 404   1        ADR_INC = 0x01;
+ 405   1        RAMMODE = 0x8F;
+ 406   1        while(APP_ACK == 0);
+ 407   1        if(i && len > 0){
+ 408   2          if(len == 1){
+ 409   3            RAMMODE = 0x82;
+ 410   3            DATA1 = *buf++;
+ 411   3            APP_EN = 1;
+ 412   3            while(APP_EN == 1);
+ 413   3            len--;
+ 414   3          } else {
+ 415   3            RAMMODE = 0x83;
+ 416   3            DATA1 = *buf++;
+ 417   3            DATA0 = *buf++;
+ 418   3            APP_EN = 1;
+ 419   3            while(APP_EN == 1);
+ 420   3            len -= 2;
+ 421   3          }
+ 422   2        }
+ 423   1        RAMMODE = 0x8F;
+ 424   1        while(len >= 4){
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 8   
+
+ 425   2          DATA3 = *buf++;
+ 426   2          DATA2 = *buf++;
+ 427   2          DATA1 = *buf++;
+ 428   2          DATA0 = *buf++;
+ 429   2          APP_EN = 1;
+ 430   2          while(APP_EN == 1);
+ 431   2          len -= 4;
+ 432   2        }
+ 433   1        
+ 434   1        if(len == 3){
+ 435   2          RAMMODE = 0x8E;
+ 436   2          DATA3 = *buf++;
+ 437   2          DATA2 = *buf++;
+ 438   2          DATA1 = *buf++;
+ 439   2          APP_EN = 1;
+ 440   2          while(APP_EN == 1);
+ 441   2        } else if(len == 2){
+ 442   2          RAMMODE = 0x8C;
+ 443   2          DATA3 =* buf++;
+ 444   2          DATA2 =* buf++;
+ 445   2          APP_EN = 1;
+ 446   2          while(APP_EN == 1);
+ 447   2        } else if(len == 1){
+ 448   2          RAMMODE = 0x88;
+ 449   2          DATA3 = *buf++;
+ 450   2          APP_EN = 1;
+ 451   2          while(APP_EN == 1);
+ 452   2        }
+ 453   1        RAMMODE = 0x00;
+ 454   1      //  EA = EA_Bak;
+ 455   1      }
+ 456          
+ 457          
+ 458          /*****************************************************************************
+ 459           函 数 名  :u16 Read_Dgus(u16 Dgus_Addr)、void Write_Dgus(u16 Dgus_Addr,u16 Val)
+ 460           功能描述  :读DGUS数据 //写DGUS变量数据 Dgus_Addr=DGUS变量地址    Val=写入数据字长度
+ 461           输入参数  :   
+ 462           输出参数  : 
+ 463           修改历史  :
+ 464            1.日    期   : 2021年9月30日
+ 465              作    者   : DWIN
+ 466              修改内容   : wenyu
+ 467          *****************************************************************************/
+ 468          u16 Read_Dgus(u16 Dgus_Addr)
+ 469          {         u16 R_Dgus=0;
+ 470   1      
+ 471   1            ADR_H = 0x00;
+ 472   1            ADR_M = (u8)((Dgus_Addr/2)>>8);
+ 473   1            ADR_L = (u8)(Dgus_Addr/2);
+ 474   1            RAMMODE = 0xAF;   //读操作
+ 475   1            while(!APP_ACK);
+ 476   1            APP_EN = 1;
+ 477   1            while(APP_EN);
+ 478   1            if(Dgus_Addr%2) R_Dgus = (DATA1<<8)+DATA0; 
+ 479   1            else   R_Dgus=(DATA3<<8)+DATA2;
+ 480   1            RAMMODE = 0;
+ 481   1      
+ 482   1            return   R_Dgus;    
+ 483   1      }
+ 484          /*****************************************************************************/
+ 485          void Write_Dgus(u16 Dgus_Addr,u16 Val)
+ 486          {         
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 9   
+
+ 487   1            char arr[] = "12345678";
+ 488   1            ADR_H = 0x00;
+ 489   1            ADR_M = (u8)((Dgus_Addr/2)>>8);
+ 490   1            ADR_L = (u8)(Dgus_Addr/2);
+ 491   1            RAMMODE = 0xAF;   //读操作
+ 492   1            while(!APP_ACK);
+ 493   1            APP_EN = 1;
+ 494   1            while(APP_EN);
+ 495   1            RAMMODE = 0;
+ 496   1              ADR_M = (u8)((Dgus_Addr/2)>>8);
+ 497   1            ADR_L = (u8)(Dgus_Addr/2);
+ 498   1            RAMMODE = 0x8F;   //写操作
+ 499   1              while(!APP_ACK);
+ 500   1            if(Dgus_Addr%2){DATA1=(u8)(Val>>8); DATA0=(u8)(Val); }
+ 501   1            else { DATA3 =(u8)(Val>>8); DATA2 =(u8)(Val);}
+ 502   1              APP_EN = 1;
+ 503   1            while(APP_EN);
+ 504   1            RAMMODE = 0;
+ 505   1          
+ 506   1      }
+ 507          
+ 508          //检查指定DGUS变量地址的DATA3清零的话就退出
+ 509          void wait_ok(unsigned int addr)
+ 510          { 
+ 511   1        ADR_H=0x00;
+ 512   1        ADR_M=(unsigned char)(addr>>8);
+ 513   1        ADR_L=(unsigned char)(addr);
+ 514   1        ADR_INC=0x00;
+ 515   1        do
+ 516   1        { 
+ 517   2          for(addr=0;addr<1000;addr++)  //释放变量空间一段时间
+ 518   2            DATA2=DATA1;
+ 519   2          RAMMODE=0xAF;
+ 520   2          while(APP_ACK==0);
+ 521   2          APP_EN=1;
+ 522   2          while(APP_EN==1);
+ 523   2          RAMMODE=0x00;
+ 524   2        } 
+ 525   1        while(DATA3!=0);
+ 526   1      }
+ 527          
+ 528          /*****************************************************************************/
+ 529            //读写T5L片内256KW Flash，mod=0x5A 为读取，mod=0xA5为写入
+ 530            //addr=DGUS变量地址，必须是偶数；addr_flash=flash读取地址，必须是偶数；len=读取字长度，必须是偶数。
+ 531          void T5L_Flash(unsigned char mod,unsigned int addr,long addr_flash,unsigned int len)
+ 532          { 
+ 533   1        ADR_H=0x00;
+ 534   1        ADR_M=0x00;
+ 535   1        ADR_L=0x04;
+ 536   1        ADR_INC=0x01;
+ 537   1        RAMMODE=0x8F;   //启动读Flash
+ 538   1        while(APP_ACK==0);
+ 539   1        DATA3=mod;
+ 540   1        DATA2=(unsigned char)(addr_flash>>16);
+ 541   1        DATA1=(unsigned char)(addr_flash>>8);
+ 542   1        DATA0=(unsigned char)(addr_flash&0xFE);
+ 543   1        APP_EN=1;
+ 544   1        while(APP_EN==1); 
+ 545   1        DATA3=(unsigned char)(addr>>8);
+ 546   1        DATA2=(unsigned char)(addr&0xFE);
+ 547   1        DATA1=(unsigned char)(len>>8);
+ 548   1        DATA0=(unsigned char)(len&0xFE);
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 10  
+
+ 549   1        APP_EN=1;
+ 550   1        while(APP_EN==1);
+ 551   1        RAMMODE=0x00;
+ 552   1        wait_ok(0x0004);
+ 553   1      } //等待数据读取OK
+ 554          #if 1
+ 555          /*****************************************************************************
+ 556           函 数 名  : hdMAC(u8 *a, u8 *b, u8 *c) ; hdDIV(u8 *a, u8 *b, u8 *c)
+ 557           功能描述  : 乘法，除法函数，利用T5L数学运算单元（MDU）计算
+ 558           输入参数  :   
+ 559           输出参数  : 
+ 560           修改历史  :
+ 561            1.日    期   : 2022年4月15日
+ 562              作    者   : cuijia
+ 563              修改内容   : 创建
+ 564          *****************************************************************************/
+ 565          
+ 566          void hdMAC(u8 *a, u8 *b, u8 *c)
+ 567          {
+ 568   1          u8 i;
+ 569   1      
+ 570   1          EXADR = 0;
+ 571   1          for (i = 0; i < 8; i++)
+ 572   1              EXDATA = a[i];
+ 573   1          for (i = 0; i < 8; i++)
+ 574   1              EXDATA = b[i];
+ 575   1          for (i = 0; i < 8; i++)
+ 576   1              EXDATA = c[i];
+ 577   1          MAC_MODE = 0XD8;//执行一次c=a*b+c的64位带符号乘法计算
+ 578   1          while(MAC_MODE&0x80);//等待硬件执行完成
+ 579   1          EXADR = 0X10;
+ 580   1          for (i = 0; i < 8; i++)
+ 581   1              c[i] = EXDATA;//计算结果
+ 582   1      }
+ 583          
+ 584          void hdDIV(u8 *a, u8 *b, u8 *c)
+ 585          {
+ 586   1          u8 i;
+ 587   1      
+ 588   1          EXADR = 0;
+ 589   1          for (i = 0; i < 8; i++)
+ 590   1              EXDATA = a[i];
+ 591   1          for (i = 0; i < 8; i++)
+ 592   1              EXDATA = b[i];
+ 593   1          for (i = 0; i < 8; i++)
+ 594   1              EXDATA = c[i];
+ 595   1          DIV_MODE = 0X88;//执行一次c/a = a余b的64位带符号除法计算,不进行四舍五入
+ 596   1          while(DIV_MODE&0x80);//等待硬件执行完成
+ 597   1          EXADR = 0X00;
+ 598   1          for (i = 0; i < 8; i++)
+ 599   1              a[i] = EXDATA;//计算结果
+ 600   1          for (i = 0; i < 8; i++)
+ 601   1              b[i] = EXDATA;//计算结果
+ 602   1      }
+ 603          
+ 604          /****************************************
+ 605          名称：void page_change(u16 Page)
+ 606          功能：切页
+ 607          ***/
+ 608          void page_change(u16 Page)
+ 609          {
+ 610   1         Write_Dgus(0x85,Page); 
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 11  
+
+ 611   1         Write_Dgus(0x84,0x5A01); 
+ 612   1      }
+ 613          
+ 614          
+ 615          
+ 616          
+ 617          //test
+ 618          //写DGUS中的VP变量数据
+ 619          //addr:就是直接传入DGUS中的地址
+ 620          //buf:缓冲区
+ 621          //len:被发送数据的字数,一个字等于2个字节
+ 622          void sys_write_vp(u16 addr,u8* buf,u16 len)
+ 623          {   
+ 624   1        u8 i;  
+ 625   1        
+ 626   1        i = (u8)(addr&0x01);
+ 627   1        addr >>= 1;
+ 628   1        ADR_H = 0x00;
+ 629   1        ADR_M = (u8)(addr>>8);
+ 630   1        ADR_L = (u8)addr;    
+ 631   1        ADR_INC = 0x01;
+ 632   1        RAMMODE = 0x8F;
+ 633   1        while(APP_ACK==0);
+ 634   1        if(i && len>0)
+ 635   1        { 
+ 636   2          RAMMODE = 0x83; 
+ 637   2          DATA1 = *buf++;   
+ 638   2          DATA0 = *buf++; 
+ 639   2          APP_EN = 1;   
+ 640   2          len--;
+ 641   2        }
+ 642   1        RAMMODE = 0x8F;
+ 643   1        while(len>=2)
+ 644   1        { 
+ 645   2          DATA3 = *buf++;   
+ 646   2          DATA2 = *buf++;
+ 647   2          DATA1 = *buf++;   
+ 648   2          DATA0 = *buf++;
+ 649   2          APP_EN = 1;   
+ 650   2          len -= 2;
+ 651   2        }
+ 652   1        if(len)
+ 653   1        { 
+ 654   2          RAMMODE = 0x8C;
+ 655   2          DATA3 = *buf++;   
+ 656   2          DATA2 = *buf++;
+ 657   2          APP_EN = 1;
+ 658   2        }
+ 659   1        RAMMODE = 0x00;
+ 660   1      } 
+ 661          
+ 662          
+ 663          #endif
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   3050    ----
+   CONSTANT SIZE    =      9    ----
+   XDATA SIZE       =     22      89
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      2       4
+   IDATA SIZE       =   ----    ----
+C51 COMPILER V9.54   SYS                                                                   08/15/2025 16:32:44 PAGE 12  
+
+   BIT SIZE         =   ----    ----
+   EDATA SIZE       =   ----    ----
+   HDATA SIZE       =   ----    ----
+   XDATA CONST SIZE =   ----    ----
+   FAR CONST SIZE   =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  1 WARNING(S),  0 ERROR(S)

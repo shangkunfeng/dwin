@@ -1,4 +1,4 @@
-C51 COMPILER V9.54   MAIN                                                                  08/15/2025 16:32:44 PAGE 1   
+C51 COMPILER V9.54   MAIN                                                                  08/16/2025 15:32:35 PAGE 1   
 
 
 C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
@@ -39,7 +39,7 @@ line level    source
   29          #define Dgus_Send_Page_Time_Set 0x7000
   30          u16 Send_Page_Time_Count = 0, Pop_Time_Count = 0xFFFF;
   31          
-  32          extern void (*(funcPtr[19]))();
+  32          extern void (*(funcPtr[17]))();
   33          int i = 0;
   34          xdata u16 btnValue;
   35          volatile SHAREDMEMORY_t xdata shared_memory _at_ 0x4000;
@@ -62,7 +62,7 @@ line level    source
   52   1      
   53   1        // 用户初始化
   54   1        user_params_load();
-C51 COMPILER V9.54   MAIN                                                                  08/15/2025 16:32:44 PAGE 2   
+C51 COMPILER V9.54   MAIN                                                                  08/16/2025 15:32:35 PAGE 2   
 
   55   1        
   56   1        //test begin

@@ -1,0 +1,537 @@
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 1   
+
+
+C51 COMPILER V9.55, COMPILATION OF MODULE HANDLE
+OBJECT MODULE PLACED IN .\obj\handle.obj
+COMPILER INVOKED BY: d:\Keil_v5\C51\BIN\C51.EXE handle.c LARGE OMF2 OPTIMIZE(3,SPEED) BROWSE INCDIR(..\T5L51) DEBUG PRIN
+                    -T(.\Listings\handle.lst) OBJECT(.\obj\handle.obj)
+
+line level    source
+
+   1          /******************************************************************************
+   2          * 文 件 名   : handle.c
+   3          * 版 本 号   : V1.0
+   4          * 作    者   : pinot
+   5          * 生成日期   : 2019年11月27日
+   6          * 功能描述   : 逻辑处理
+   7          * 修改历史   : 增加一些针对性功能（针对当前项目）
+   8          * 日    期   : 2020年9月27
+   9          * 作    者   : wangzihao
+  10          * 修改内容   :
+  11          ******************************************************************************/
+  12          
+  13          /*****************************************************************************
+  14          自定义头文件*/
+  15          #include "handle.h"
+*** ERROR C129 IN LINE 17 OF sakura.h: missing ';' before 'btn_sign_tick'
+  16          
+  17          xdata u16 x;
+  18          xdata u16 x_old;
+  19          xdata u16 x_data;
+  20          u8 buf1[16]={0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+  21          u8 buf2[16]={0x00,0x04,0x00,0x01,0x00,0x78,0x01,0x2C,0x02,0x58,0x03,0x84,0x04,0x1F,0xFF,0x00};
+  22          //画矩形用   120,300    600,900  0x12C~0x384  300~900
+  23          /*****************************************************************************
+  24          全局变量*/
+  25          //内部RAM
+  26          s8 value0F00[4] = {0};
+  27          s8 xp_status=0;
+  28          
+  29          //外部RAM
+  30          typedef struct dlt_645_8283
+  31          {
+  32              s8 st_byte1;//帧起始符
+  33              s8 st_byte2;//帧起始符
+  34              s8 lenth;//长度
+  35              s8 func;//类型
+  36              s8 addr1;//地址
+  37              s8 addr2;//地址     
+  38              s8 edata[250];//数据内容
+  39          }dl_t_645_8283_body;
+  40          dl_t_645_8283_body xdata s_dl_t_645_8283_body={0};
+  41          
+  42          
+  43          #define FRAME_BUFFER_LEN 255
+  44          s8 xdata frame_buf[FRAME_BUFFER_LEN];//用来存取一帧数据
+  45          s8 xdata frame_buf1[FRAME_BUFFER_LEN]=0;//用来存取一帧数据
+  46          #define DLT_645_LEAST_LEN 7   //至少收到为7字节
+  47          
+  48          
+  49          //代码空间
+  50          s8 code CUart2[] = "Uart2Init Done!!!123";
+  51          s8 code CUart3[] = "Uart3Init Done!!!";
+  52          s8 code CUart4[] = "Uart4Init Done!!!";
+  53          s8 code CUart5[] = "Uart5Init Done!!!";
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 2   
+
+  54          
+  55          //解析到一帧数据可能出现的情况
+  56          typedef enum frame_result
+  57          {
+  58              UNKNOWN,
+  59              OK,           //成功找到一帧
+  60              UNFINISHED,   //未接收完成
+  61              ERROR,        //不满足此协议
+  62          }frame_result_t;
+  63          
+  64          //定义协议类型
+  65          typedef enum protocol_type
+  66          {
+  67              PROTOCOL_UNKNOWN,
+  68              PROTOCOL_DL_T_698,
+  69              PROTOCOL_DL_T_645,
+  70              PROTOCOL_OTHER,
+  71          }protocol_type_t;
+  72          
+  73          /*****************************************************************************
+  74          控制亮度*/
+  75          void SetBlight(s8 n)
+  76          {
+  77          //      s8 temp[4]={0};
+  78            WriteDGUS(DHW_LEDCFG,(s8 *)&n,sizeof(n));
+  79          //      do
+  80          //      {
+  81          //    DelayMs(5);
+  82          //        ReadDGUS(DHW_LEDNOW,temp,2);//设置亮度与获取到的亮度不一致
+  83          //      }while(!(temp[1]==n));
+  84          }
+  85          /*****************************************************************************
+  86          控制伴音*/
+  87          void SetVoice(int8_t status)
+  88          {
+  89                  s8 temp[4]={0};
+  90                  ReadDGUS(DHW_SYSCFG,temp,sizeof(temp));
+  91                  temp[0]=0x5A;
+  92                  if(1==status){temp[3]&=0xF7;}
+  93                  else if(2==status){temp[3]|=0x08;}
+  94                  else{return;}
+  95            WriteDGUS(DHW_SYSCFG,temp,sizeof(temp));
+  96                  do
+  97                  {
+  98              DelayMs(5);
+  99                    ReadDGUS(DHW_SYSCFG,temp,1);
+ 100                  }while(temp[0]!=0);
+ 101          }
+ 102          /*****************************************************************************
+ 103          判断按键值是否有上传*/
+ 104          int8_t GetValue0F00(void)
+ 105          {
+ 106                  s8 cleanData[4]={0};
+ 107                  ReadDGUS(DHW_0F00,value0F00,sizeof(value0F00));
+ 108                  if(0x5A == value0F00[0])
+ 109                  {
+ 110                          WriteDGUS(DHW_0F00,cleanData,sizeof(cleanData));
+ 111                          return 1;
+ 112                  }
+ 113                  return 0;
+ 114          }
+ 115          /*****************************************************************************
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 3   
+
+ 116          串口初次打印*/
+ 117          void InitUartSend(void)
+ 118          {
+ 119            Uart2SendStr(CUart2,sizeof(CUart2));
+ 120          }
+ 121          /*****************************************************************************
+ 122          跳转指定页面*/
+ 123          void JumpPage(u16 pageId)
+ 124          {
+ 125                  s8 temp[4]={0x5A,0x01,0,0};
+ 126                  temp[2]=(s8)(pageId>>8);
+ 127                  temp[3]=pageId;
+ 128            WriteDGUS(DHW_SPAGE,temp,sizeof(temp));
+ 129                  do
+ 130                  {
+ 131              DelayMs(5);
+ 132                    ReadDGUS(DHW_SPAGE,temp,1);
+ 133                  }while(temp[0]!=0);
+ 134          }
+ 135          /*******************************************
+ 136          CRC*/
+ 137          void CRC( unsigned char len)
+ 138          {
+ 139                  unsigned int Reg_CRC=0xffff;
+ 140                  unsigned char i,j;
+ 141                  
+ 142                  
+ 143                  for (i=0;i<len-3;i++)
+ 144                  {
+ 145                          switch(i)
+ 146                          {
+ 147                                  case 0:Reg_CRC^=s_dl_t_645_8283_body.func;break;
+ 148                                  case 1:Reg_CRC^=s_dl_t_645_8283_body.addr1;break;
+ 149                                  case 2:Reg_CRC^=s_dl_t_645_8283_body.addr2;break;
+ 150                                  default:Reg_CRC^=s_dl_t_645_8283_body.edata[i+3-6];break;
+ 151                          }
+ 152                          for (j=0;j<8;j++)
+ 153                          {
+ 154                                  if (Reg_CRC & 0x0001)
+ 155                                  {
+ 156                                          Reg_CRC=Reg_CRC>>1^0XA001;
+ 157                                  }
+ 158                                  else
+ 159                                  {
+ 160                                          Reg_CRC>>=1;
+ 161                                  }
+ 162                          }
+ 163                  }
+ 164                  s_dl_t_645_8283_body.edata[len-6] = (unsigned char)Reg_CRC;
+ 165                  s_dl_t_645_8283_body.edata[len-5] = (unsigned char)(Reg_CRC>>8);
+ 166          }
+ 167          
+ 168          /*****************************************************************************
+ 169          按键按压之后处理流程*/
+ 170          void TouchHandle(void)
+ 171          {
+ 172                  s8 temp[16]={0};
+ 173                  u16 flag=0;
+ 174                  u16 iconid=0;
+ 175                  u16 getDar=0;
+ 176            getDar = value0F00[1]<<8|value0F00[2];
+ 177                  LOG((s8 *)&getDar,sizeof(getDar));
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 4   
+
+ 178                  
+ 179          //      s_dl_t_645_8283_body.st_byte1=0x5A;
+ 180          //      s_dl_t_645_8283_body.st_byte2=0xA5;
+ 181          //      s_dl_t_645_8283_body.lenth=value0F00[3]*2+3;    
+ 182          //      s_dl_t_645_8283_body.func=0x83; 
+ 183          //      s_dl_t_645_8283_body.addr1=value0F00[1];
+ 184          //  s_dl_t_645_8283_body.addr2=value0F00[2];
+ 185          //      ReadDGUS(getDar,(s8 *)&s_dl_t_645_8283_body.edata[0],value0F00[3]*2);//此ReadDGUS后len为字节长度
+ 186          //      Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 187                  s_dl_t_645_8283_body.st_byte1=0x5A;
+ 188                  s_dl_t_645_8283_body.st_byte2=0xA5;
+ 189                  if(CRC_EA)
+ 190                          s_dl_t_645_8283_body.lenth=value0F00[3]*2+6;    
+ 191                  else
+ 192                          s_dl_t_645_8283_body.lenth=value0F00[3]*2+4;    
+ 193                  s_dl_t_645_8283_body.func=0x83; 
+ 194                  s_dl_t_645_8283_body.addr1=value0F00[1];
+ 195            s_dl_t_645_8283_body.addr2=value0F00[2];
+ 196                  s_dl_t_645_8283_body.edata[0]=value0F00[3];
+ 197                  ReadDGUS(getDar,(s8 *)&s_dl_t_645_8283_body.edata[1],value0F00[3]*2);//此ReadDGUS后len为字节长度
+ 198                  if(CRC_EA)
+ 199                  {
+ 200                          CRC(s_dl_t_645_8283_body.lenth+1);
+ 201                          Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 202                  }
+ 203                  else
+ 204                          Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 205          }
+ 206          
+ 207          /*
+ 208          typedef struct dlt_645_8283
+ 209          {
+ 210              s8 st_byte1;//帧起始符
+ 211              s8 st_byte2;//帧起始符
+ 212              s8 lenth;//长度
+ 213              s8 func;//类型
+ 214              s8 addr1;//地址
+ 215              s8 addr2;//地址     
+ 216              s8 edata[250];//数据内容
+ 217          }dl_t_645_8283_body;
+ 218          dl_t_645_8283_body xdata s_dl_t_645_8283_body={0};
+ 219          */
+ 220          /*****************************************************************************
+ 221          功能：回传数据*/
+ 222          void dlt645_handle(void)
+ 223          {
+ 224                  u16 ADDR=0;
+ 225          
+ 226                  ADDR = ((u16)(s_dl_t_645_8283_body.addr1))<<8 | s_dl_t_645_8283_body.addr2;
+ 227          
+ 228                  if(s_dl_t_645_8283_body.func == 0x82)
+ 229                  {
+ 230                          if(CRC_EA)
+ 231                                  WriteDGUS(ADDR,(s8 *)&(s_dl_t_645_8283_body.edata),s_dl_t_645_8283_body.lenth-3-2);
+ 232                          else
+ 233                                  WriteDGUS(ADDR,(s8 *)&(s_dl_t_645_8283_body.edata),s_dl_t_645_8283_body.lenth-3);
+ 234                          if(CRC_EA)
+ 235                                  s_dl_t_645_8283_body.lenth=5;
+ 236                          else
+ 237                                  s_dl_t_645_8283_body.lenth=3;
+ 238                          s_dl_t_645_8283_body.addr1=0x4F;
+ 239                          s_dl_t_645_8283_body.addr2=0x4B;
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 5   
+
+ 240                          if(CRC_EA)
+ 241                          {
+ 242                                  s_dl_t_645_8283_body.edata[0]=0xA5;
+ 243                                  s_dl_t_645_8283_body.edata[1]=0xEF;
+ 244                          }
+ 245                          Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 246                  }
+ 247                  else if(s_dl_t_645_8283_body.func == 0x83)
+ 248                  {
+ 249              ReadDGUS(ADDR,(s8 *)&(s_dl_t_645_8283_body.edata[1]),s_dl_t_645_8283_body.edata[0]*2);
+ 250                          s_dl_t_645_8283_body.lenth+=s_dl_t_645_8283_body.edata[0]*2;
+ 251                          if(CRC_EA)
+ 252                          {
+ 253                                  CRC(s_dl_t_645_8283_body.lenth+1);
+ 254                                  Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 255                          }
+ 256                          else
+ 257                                  Uart2SendStr((s8 *)&s_dl_t_645_8283_body,s_dl_t_645_8283_body.lenth+3);
+ 258                  }
+ 259                  
+ 260          }
+ 261          /*****************************************************************************
+ 262          功能:检索一帧数据将值赋给结构体*/
+ 263          s8 parse_dlt645_frame(s8 *p_frame, u16 frame_len, s8* sframe_body)
+ 264          {
+ 265              u16 temp16_t = 0;//一帧数据的总长度
+ 266              u16 i = 0;
+ 267          
+ 268          //              if(1){
+ 269                                          memcpy(sframe_body,p_frame, frame_len);
+ 270                  return 1;
+ 271          //    }
+ 272          //    return 0;
+ 273          } 
+ 274          /*****************************************************************************
+ 275          功能:从缓存区buf中检索dlt645帧数据*/
+ 276          /*
+ 277           * 将一帧数据读取到frame_buf中     
+ 278           * line:缓存区0x7F开头的数据
+ 279           * out:将捡出来的帧复制到该数组中
+ 280           * frame_len:捡出来的帧的长度，
+ 281           * line_len:缓存区buf中0x7F开头的数据长度
+ 282           **/
+ 283          frame_result_t find_dlt645_frame(s8* line, s8* out, u16* frame_len, u16 line_len) {
+ 284              u16 frame_length = 0;//一帧数据的总长度
+ 285              u16 temp_len = 0;
+ 286                          u16 temp_len2 = 0;
+ 287                          s8 CRC_NUM1;
+ 288                          s8 CRC_NUM2;
+ 289                          u8 CRC_buff[256];
+ 290          
+ 291              if (line_len < DLT_645_LEAST_LEN+(2*CRC_EA)) {    //新增的去掉,
+ 292                  return UNFINISHED;
+ 293              }
+ 294              //判断第0位
+ 295              if (line[0] != 0x5A) {      
+ 296                  return ERROR;
+ 297              }
+ 298              if (line[1] != 0xA5) {      
+ 299                  return ERROR;
+ 300              }           
+ 301                          if(line[2] < 4+(2*CRC_EA)) {    
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 6   
+
+ 302                                          
+ 303                  return ERROR;
+ 304                          }
+ 305                          if(line[3] !=0x82&&line[3] !=0x83) {    
+ 306                                          
+ 307                  return ERROR;
+ 308                          }
+ 309                          frame_length = line[2]+3;
+ 310                          
+ 311                          if (frame_length <= line_len) 
+ 312                          {
+ 313                                  if(CRC_EA)
+ 314                                  {
+ 315                                                          for (temp_len2 = 0; temp_len2 < frame_length; temp_len2 ++) 
+ 316                                                          {
+ 317                                                                          if(temp_len2>=3)
+ 318                                                                                  CRC_buff[temp_len2-3] =line[temp_len2];
+ 319                                                          }
+ 320                                                          temp_len2--;
+ 321                                                          CRC_NUM1=CRC_buff[temp_len2-3];
+ 322                                                          CRC_NUM2=CRC_buff[temp_len2-4];
+ 323                                                          crc16table(CRC_buff,frame_length-3-2);
+ 324                                                          if(CRC_NUM1!=CRC_buff[temp_len2-3]||CRC_NUM2!=CRC_buff[temp_len2-4])
+ 325                                                                  return ERROR;
+ 326                                  }
+ 327                                                          
+ 328                                  
+ 329                                                          //检到一帧数据                
+ 330                                                          for (temp_len = 0; temp_len < frame_length; temp_len ++) 
+ 331                                                          {
+ 332                                                                  out[temp_len] = *line;
+ 333                                                                  line++;
+ 334                                                          }
+ 335                                                          *frame_len = frame_length;
+ 336                                                          
+ 337          //                                              //判断是否满足CRC校验
+ 338          //                                              if(CRC_EA)
+ 339          //                                              {
+ 340          //                                                      crc16table(CRC_buff,frame_length-3-2);
+ 341          //                                                      if(CRC_buff[frame_length-3-2]!=out[frame_length-2]||CRC_buff[frame_length-3-1]!=out[frame_length-
+             -1])
+ 342          //                                                      {
+ 343          //                                                              line[0]=0;
+ 344          //                                                              out[0]=0;//破坏此数据
+ 345          //                                                              
+ 346          //                                                      }
+ 347          //                                              }
+ 348                                                          
+ 349                                                          return OK;
+ 350                          } else {
+ 351                                          //数据还没接收完整
+ 352                                          return UNFINISHED;
+ 353                          }
+ 354          }
+ 355          
+ 356          /*****************************************************************************
+ 357          功能:协议数据解析*/
+ 358          void ParseBuffer(void)
+ 359          {
+ 360              u16 frame_length = 0;//一帧数据的总长度
+ 361              u16 i = 0, temp_len = 0;
+ 362              s8 has_content = 0;//buf中是否有数据
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 7   
+
+ 363              s8 frame_error = 0;//缓存区当前的数据对所有协议都不满足
+ 364              s8*  p_buf= Uart2_Rx;
+ 365              protocol_type_t protl_type = PROTOCOL_UNKNOWN;
+ 366              frame_result_t find_frame_re = UNKNOWN;
+ 367          
+ 368              //用来保存每个协议解析后的结果 
+ 369              //frame_results[0] 保存PROTOCOL_DL_T_645协议解析结果
+ 370              //frame_results[1] 保存PROTOCOL_DL_T_698协议解析结果
+ 371              frame_result_t frame_results[2] = {UNKNOWN, UNKNOWN}; 
+ 372          
+ 373              has_content = uart2_rx_count > 2;
+ 374              while (has_content) {
+ 375                  p_buf = Uart2_Rx;
+ 376                  //检索0x5A开头的数据
+ 377                  while (*p_buf != 0x5A && p_buf < Uart2_Rx + uart2_rx_count) {
+ 378                      p_buf ++;
+ 379                  }
+ 380                  if (p_buf == Uart2_Rx + uart2_rx_count) {
+ 381                      //检索当前包数据，都不包含，清空
+ 382                      uart2_rx_count = 0;
+ 383                      break;
+ 384                  }
+ 385                  //Uart4_Rx中剩余的数据长度
+ 386                  temp_len = uart2_rx_count - (p_buf - Uart2_Rx);
+ 387          
+ 388                  //以下处理不包含校验
+ 389                  switch(protl_type) {
+ 390                      case PROTOCOL_UNKNOWN:
+ 391                          memset(frame_buf,0,sizeof(frame_buf));
+ 392                          find_frame_re = UNKNOWN;
+ 393                          frame_error = 0;
+ 394                          frame_length = 0;
+ 395                          for (i = 0; i < 3; i ++) {
+ 396                              frame_results[i] = UNKNOWN;
+ 397                          }
+ 398                          
+ 399                      case PROTOCOL_DL_T_645:
+ 400                          find_frame_re = find_dlt645_frame(p_buf, frame_buf, &frame_length, temp_len);
+ 401          
+ 402                          frame_results[0] = find_frame_re;
+ 403                          if (find_frame_re == OK) {
+ 404                                                                                                  if (parse_dlt645_frame(frame_buf, frame_length, (s8 *)&s_dl_t_645_8283_body)) {
+ 405                                                                                                                  //解析到一包有效数据
+ 406                                                                                                          dlt645_handle();
+ 407                                                                                                    memset(&s_dl_t_645_8283_body, 0, sizeof(dl_t_645_8283_body));
+ 408                                                                                                  }
+ 409                                                                                                  break;
+ 410                          }
+ 411          
+ 412                      case PROTOCOL_OTHER:
+ 413                          //此处添加其他协议解析
+ 414                          //break;
+ 415                          
+ 416                      default :
+ 417                          if (frame_results[0] == ERROR ) {
+ 418                              //缓存区的数据不满足现有协议的解析
+ 419                              //继续找下一个0x7F起始符
+ 420                              p_buf ++;//跳过当前的0x7F
+ 421                              //检索0x7F开头的数据
+ 422                              while (*p_buf != 0x5A && p_buf < Uart2_Rx + uart2_rx_count) {
+ 423                                  p_buf ++;
+ 424                              }
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 8   
+
+ 425                              
+ 426                              if (p_buf == Uart2_Rx + uart2_rx_count) {
+ 427                                  //检索当前包数据，都不包含，清空
+ 428                                  uart2_rx_count = 0;
+ 429                                  break;
+ 430                              }
+ 431          
+ 432                              //找到下一条0x5A开头的数据帧
+ 433                              frame_error = 1;
+ 434                          }
+ 435                          break;
+ 436                  }
+ 437          
+ 438                  //当成功检索到一帧数据或缓存区的数据不满足现有协议的解析
+ 439                  //buf中剩余的有效数据前移
+ 440                  if (find_frame_re == OK || frame_error) {
+ 441                      //uart_rcvd_buf剩余的数据长度
+ 442                      temp_len = uart2_rx_count - (p_buf - Uart2_Rx) - frame_length;
+ 443                      if (temp_len > 0) {
+ 444                          //当前uart_rcvd_buf中剩余的数据前移
+ 445                          for (i = 0; i < temp_len; i ++) {
+ 446                              Uart2_Rx[i] = *(p_buf + frame_length + i);
+ 447                              *(p_buf + frame_length + i) = 0x00;
+ 448                          }
+ 449                          has_content = 1;//继续循环解析
+ 450                      } else {
+ 451                          //解析过的位清空
+ 452                          for (i = 0; i < (p_buf - Uart2_Rx) + frame_length; i ++) {
+ 453                              Uart2_Rx[i] = 0x00;
+ 454                          }
+ 455                          has_content = 0;
+ 456                      }
+ 457                      uart2_rx_count = temp_len;
+ 458                  } else {
+ 459                      has_content = 0;
+ 460                  }
+ 461              }
+ 462          }
+ 463          
+ 464          
+ 465          /*****************************************************************************
+ 466          主流程*/
+ 467          void HandleProc(void)
+ 468          {
+ 469                  if(TouchHandle_sign)
+ 470                  {
+ 471                          if(GetValue0F00())
+ 472                          {
+ 473                            TouchHandle();
+ 474                          }
+ 475                          
+ 476                          read_dgusii_vp(0x3200,(u8*)&x,1);
+ 477                          if(x!=x_old)
+ 478                          {
+ 479                                  if(x_old==0)
+ 480                                  {
+ 481                                          x_data=900-x*6;//x:300~900
+ 482                                          buf2[6]=(u8)(x_data>>8);
+ 483                                          buf2[7]=(u8)x_data;
+ 484                                          write_dgusii_vp(0x7100,buf2,8);
+ 485                                          x_old=x;
+ 486                                  }
+C51 COMPILER V9.55   HANDLE                                                                03/26/2021 18:00:18 PAGE 9   
+
+ 487                                  else if(x==0)
+ 488                                  {
+ 489                                          write_dgusii_vp(0x7100,buf1,8);
+ 490                                          x_old=x;
+ 491                                  }
+ 492                                  else
+ 493                                  {
+ 494                                          x_data=900-x*6;
+ 495                                          write_dgusii_vp(0x7103,(u8*)&x_data,1);
+ 496                                          x_old=x;
+ 497                                  }
+ 498                          }
+ 499                          
+ 500                          
+ 501                          
+ 502                          
+ 503                          
+ 504                          TouchHandle_sign=0;
+ 505                  }
+ 506                  ParseBuffer();
+ 507          }
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  1 ERROR(S)

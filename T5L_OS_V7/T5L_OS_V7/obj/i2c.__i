@@ -1,0 +1,1 @@
+"app\i2c.c" LARGE OMF2 OPTIMIZE (3,SPEED) BROWSE INCDIR(..\T5L51;.\app;.\app) DEBUG PRINT(.\Listings\i2c.lst) TABS (2) OBJECT(.\obj\i2c.obj)
